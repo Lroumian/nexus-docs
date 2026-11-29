@@ -72,5 +72,5 @@ SDK 应在激活或取租前读取 `GET /api/v1/licenses/{id}`，按快照中的
 
 ## 下一步
 
-- 把这些对象串成可操作的步骤，见 [快速开始](./quickstart) 与 [典型流程](./flows)。
+- 把这些对象串成可操作的步骤，见 [快速开始](/guide/quickstart) 与 [典型流程](/guide/flows)。
 - 接口形态见 [资源模型](/api/resources)。

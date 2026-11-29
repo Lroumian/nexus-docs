@@ -32,7 +32,7 @@
 ## 密钥、令牌与事件
 
 - **Signing key**：用于离线证等签名。列表与轮换不返回私钥；公钥走 `/signing-keys/current/public` 与 `/signing-keys/{kid}/public`。
-- **Client token / API token**：见 [认证](./authentication)。
+- **Client token / API token**：见 [认证](/api/authentication)。
 - **Revocation**：吊销记录，可供离线校验同步。
 - **Webhook**：出站事件订阅、投递与重试。接收方可读取 webhook 用途的公钥。
 

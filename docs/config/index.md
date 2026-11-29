@@ -30,4 +30,4 @@ Python 3.12+、FastAPI、SQLAlchemy 2.x 异步访问、PostgreSQL 16、Alembic�
 1. **基础设施**（`infrastructure/`）：主机名、Compose 镜像标签、Postgres 账号、Caddy 与是否在启动时迁移。
 2. **API 进程**（`backend/.env`）：`DATABASE_URL`、`REDIS_URL`、JWT 与信封密钥、限流、CORS、可选的邮件与登录集成。
 
-继续阅读 [环境变量](./environment)、[数据库](./database)、[反向代理与 TLS](./proxy) 和 [Worker](./workers)。
+继续阅读 [环境变量](/config/environment)、[数据库](/config/database)、[反向代理与 TLS](/config/proxy) 和 [Worker](/config/workers)。

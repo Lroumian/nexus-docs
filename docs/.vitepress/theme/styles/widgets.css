@@ -481,3 +481,43 @@
     grid-template-columns: 1fr;
   }
 }
+
+.nx-missing {
+  max-width: 46rem;
+  margin: 48px auto 0;
+  animation: nx-rise 0.5s var(--nx-ease) both;
+}
+
+.nx-missing .eyebrow {
+  font-family: var(--nx-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--nx-ink-3);
+  margin: 0 0 12px;
+}
+
+.nx-missing h1 {
+  font-family: var(--nx-font-display);
+  font-size: clamp(2.2rem, 5vw, 3.2rem);
+  letter-spacing: -0.03em;
+  margin: 0 0 12px;
+}
+
+.nx-missing > p {
+  color: var(--nx-ink-2);
+  margin: 0 0 24px;
+  max-width: 36rem;
+}
+
+.nx-missing .actions {
+  margin-bottom: 28px;
+}
+
+.nx.is-missing .nx-shell {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.nx.is-missing .nx-main {
+  padding-top: 24px;
+}

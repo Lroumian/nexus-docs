@@ -60,7 +60,7 @@
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| `GET` | `/licenses` | 列表，见 [分页](./pagination) |
+| `GET` | `/licenses` | 列表，见 [分页](/api/pagination) |
 | `GET` `PATCH` | `/licenses/{license_id}` | 读取、更新 |
 | `DELETE` | `/licenses/{license_id}` | 删除 |
 | `POST` | `/licenses/{license_id}/revoke` | 吊销；`DELETE …/revoke` 为同义路径 |

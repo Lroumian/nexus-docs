@@ -58,6 +58,7 @@ export default defineConfig({
           text: '介绍',
           items: [
             { text: '产品概述', link: '/' },
+            { text: '介绍导览', link: '/guide/' },
             { text: '核心概念', link: '/guide/concepts' },
             { text: '快速开始', link: '/guide/quickstart' },
             { text: '典型流程', link: '/guide/flows' },
@@ -69,6 +70,7 @@ export default defineConfig({
           text: '介绍',
           items: [
             { text: '产品概述', link: '/' },
+            { text: '介绍导览', link: '/guide/' },
             { text: '核心概念', link: '/guide/concepts' },
             { text: '快速开始', link: '/guide/quickstart' },
             { text: '典型流程', link: '/guide/flows' },

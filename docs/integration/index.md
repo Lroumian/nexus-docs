@@ -32,7 +32,7 @@ python3 -m venv .venv
 
 ## 文档地图
 
-1. [激活与占用](./activate)：节点锁定、浮动租约与换机。
-2. [校验与心跳](./validate)：在线校验、签到与心跳。
-3. [离线检验](./offline)：签发、验签顺序与吊销列表。
-4. [Webhook](./webhooks)：接收方验签。
+1. [激活与占用](/integration/activate)：节点锁定、浮动租约与换机。
+2. [校验与心跳](/integration/validate)：在线校验、签到与心跳。
+3. [离线检验](/integration/offline)：签发、验签顺序与吊销列表。
+4. [Webhook](/integration/webhooks)：接收方验签。

@@ -15,4 +15,4 @@ Nexus 是 **LRM Licensing** 授权平台的产品名。它面向需要自托管�
 
 本站只描述官方产品仓库中**已经落地**的能力。完整的 OpenAPI 以运行中的服务为准。Nexus 仍在持续开发，生产环境联调与安全验收尚未完成；请把开发密钥留在本地，不要用于生产。
 
-后续可按顺序阅读：[核心概念](./guide/concepts) → [快速开始](./guide/quickstart) → [典型流程](./guide/flows)。
+后续可按顺序阅读：[核心概念](/guide/concepts) → [快速开始](/guide/quickstart) → [典型流程](/guide/flows)。

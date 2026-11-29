@@ -7,6 +7,7 @@ import NxOutline from './components/NxOutline.vue'
 import NxSearch from './components/NxSearch.vue'
 import NxHero from './components/NxHero.vue'
 import LifecycleFlow from './components/LifecycleFlow.vue'
+import NxNotFound from './components/NxNotFound.vue'
 import { flattenSidebar, samePath } from './nav'
 
 const { page, frontmatter, theme, site } = useData()
@@ -14,6 +15,7 @@ const route = useRoute()
 const router = useRouter()
 
 const isHome = computed(() => frontmatter.value.layout === 'home')
+const isNotFound = computed(() => page.value.isNotFound === true)
 const searchOpen = ref(false)
 const menuOpen = ref(false)
 const progress = ref(0)
@@ -71,7 +73,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="nx" :class="{ 'is-home': isHome }">
+  <div class="nx" :class="{ 'is-home': isHome, 'is-missing': isNotFound }">
     <div class="nx-progress" :style="{ width: `${progress * 100}%` }" />
     <a class="skip" href="#main">跳到正文</a>
     <NxNav
@@ -81,14 +83,15 @@ onUnmounted(() => {
     />
     <div class="nx-shell">
       <div class="nx-backdrop" :class="{ 'is-open': menuOpen }" @click="menuOpen = false" />
-      <NxSidebar v-if="!isHome" :open="menuOpen" @close="menuOpen = false" />
+      <NxSidebar v-if="!isHome && !isNotFound" :open="menuOpen" @close="menuOpen = false" />
       <main id="main" class="nx-main">
-        <NxHero v-if="isHome" />
-        <LifecycleFlow v-if="isHome" />
-        <div class="nx-doc nx-page-enter" :key="page.relativePath">
+        <NxHero v-if="isHome && !isNotFound" />
+        <LifecycleFlow v-if="isHome && !isNotFound" />
+        <NxNotFound v-if="isNotFound" />
+        <div v-else class="nx-doc nx-page-enter" :key="page.relativePath">
           <Content />
         </div>
-        <nav v-if="!isHome && (neighbors.prev || neighbors.next)" class="nx-pager" aria-label="相邻页面">
+        <nav v-if="!isHome && !isNotFound && (neighbors.prev || neighbors.next)" class="nx-pager" aria-label="相邻页面">
           <a v-if="neighbors.prev" :href="withBase(neighbors.prev.link)" class="prev" @click.prevent="router.go(neighbors.prev!.link)">
             <span class="dir">上一页</span>
             <span class="ttl">{{ neighbors.prev.text }}</span>
@@ -104,7 +107,7 @@ onUnmounted(() => {
           <span>文档内容对应官方仓库已落地契约；生产验收尚未完成。</span>
         </footer>
       </main>
-      <NxOutline v-if="!isHome" />
+      <NxOutline v-if="!isHome && !isNotFound" />
     </div>
     <NxSearch v-if="searchOpen" @close="searchOpen = false" />
   </div>

@@ -54,6 +54,6 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml --env-file .env.d
 
 ## 接着做什么
 
-1. 阅读 [核心概念](./concepts)，确认产品、策略与许可证的关系。
-2. 用管理面创建产品、策略并签发许可证，然后按 [典型流程](./flows) 激活设备或获取租约。
+1. 阅读 [核心概念](/guide/concepts)，确认产品、策略与许可证的关系。
+2. 用管理面创建产品、策略并签发许可证，然后按 [典型流程](/guide/flows) 激活设备或获取租约。
 3. 把客户端接到 [对接指南](/integration/)。运行配置见 [配置](/config/)。

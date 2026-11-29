@@ -26,7 +26,7 @@ Nexus API 是 FastAPI 模块化单体，产品标题为 **LRM Licensing**。权�
 
 ## 接下来
 
-1. [认证](./authentication)：管理员 JWT 与客户端令牌。
-2. [资源模型](./resources)：账户内主要对象。
-3. [端点参考](./endpoints)：已落地的主要路径。
-4. [错误码](./errors) 与 [分页](./pagination)。
+1. [认证](/api/authentication)：管理员 JWT 与客户端令牌。
+2. [资源模型](/api/resources)：账户内主要对象。
+3. [端点参考](/api/endpoints)：已落地的主要路径。
+4. [错误码](/api/errors) 与 [分页](/api/pagination)。
