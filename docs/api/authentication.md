@@ -4,28 +4,15 @@ API 同时接受管理面凭证与产品面客户端令牌。产品 SDK 不得�
 
 ## 管理员登录
 
-```http
-POST /api/v1/auth/login
-Content-Type: application/json
-```
-
-```json
-{
-  "email": "admin@example.com",
-  "password": "your-password",
-  "account_slug": "optional-account",
-  "otp": "123456"
-}
-```
-
-`account_slug` 与 `otp` 可选。`otp` 若提供，长度须为 6–8。成功响应：
-
-```json
-{
-  "access_token": "<jwt>",
-  "token_type": "bearer"
-}
-```
+<EndpointSample
+  method="POST"
+  path="/api/v1/auth/login"
+  status="200"
+  auth="无需 Bearer"
+  request='{"email":"admin@example.com","password":"your-password","account_slug":"optional-account","otp":"123456"}'
+  response='{"access_token":"<jwt>","token_type":"bearer"}'
+  note="account_slug 与 otp 可选。otp 若提供，长度须为 6–8。"
+/>
 
 之后在请求头携带：
 

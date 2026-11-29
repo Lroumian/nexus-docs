@@ -16,8 +16,15 @@ export default defineConfig({
   cleanUrls: true,
   lastUpdated: true,
   ignoreDeadLinks: false,
+  appearance: true,
+  markdown: {
+    headers: { level: [2, 3] },
+  },
   head: [
     ['link', { rel: 'icon', href: '/nexus-docs/images/favicon.svg', type: 'image/svg+xml' }],
+    ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
+    ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
+    ['link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@600;700&family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,500;0,8..60,600;0,8..60,700;1,8..60,500&display=swap' }],
     ['meta', { name: 'theme-color', content: '#635bff' }],
     ['meta', { name: 'og:title', content: 'Nexus 文档' }],
     ['meta', { name: 'og:description', content: '自托管软件授权与分发基础设施的产品文档' }],

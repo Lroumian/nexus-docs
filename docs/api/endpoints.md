@@ -8,9 +8,14 @@
 
 `GET /health`（别名 `/healthz`、`/ping`）始终返回 HTTP 200：
 
-```json
-{ "status": "ok", "db": "up" }
-```
+<EndpointSample
+  method="GET"
+  path="/health"
+  status="200"
+  auth="无需认证"
+  response='{"status":"ok","db":"up"}'
+  note="数据库探活失败时，status 为 degraded，db 为 down。/api/v1/health 为同一探针。"
+/>
 
 当数据库探活失败时，`status` 为 `degraded`，`db` 为 `down`。
 
@@ -35,33 +40,23 @@
 
 ## 许可证
 
-创建草稿：
+创建草稿（`product_id` 与 `policy_id` 必填）：
 
-```http
-POST /api/v1/licenses
-Content-Type: application/json
-```
+<EndpointSample
+  method="POST"
+  path="/api/v1/licenses"
+  auth="管理员 JWT"
+  request='{"product_id":"11111111-1111-1111-1111-111111111111","policy_id":"22222222-2222-2222-2222-222222222222","customer_id":"33333333-3333-3333-3333-333333333333","name":"Acme production"}'
+/>
 
-```json
-{
-  "product_id": "11111111-1111-1111-1111-111111111111",
-  "policy_id": "22222222-2222-2222-2222-222222222222",
-  "customer_id": "33333333-3333-3333-3333-333333333333",
-  "name": "Acme production"
-}
-```
+签发。当策略没有试用期且草稿也没有到期时间时，需要提供 `expires_at`：
 
-`product_id` 与 `policy_id` 必填。签发：
-
-```http
-POST /api/v1/licenses/{license_id}/issue
-```
-
-```json
-{ "expires_at": "2027-12-31T00:00:00Z" }
-```
-
-当策略没有试用期且草稿也没有到期时间时，需要提供 `expires_at`。
+<EndpointSample
+  method="POST"
+  path="/api/v1/licenses/{license_id}/issue"
+  auth="管理员 JWT"
+  request='{"expires_at":"2027-12-31T00:00:00Z"}'
+/>
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -87,17 +82,15 @@ POST /api/v1/licenses/{license_id}/issue
 
 签到成功示例：
 
-```json
-{
-  "license_id": "44444444-4444-4444-4444-444444444444",
-  "checked_in": true,
-  "state": "ACTIVE",
-  "checkin_interval_seconds": 3600,
-  "last_checkin_at": "2026-11-14T01:00:00Z",
-  "next_checkin_at": "2026-11-14T02:00:00Z",
-  "version": 3
-}
-```
+<EndpointSample
+  method="POST"
+  path="/api/v1/licenses/{license_id}/check-in"
+  status="200"
+  auth="管理员 JWT 或适用的客户端令牌"
+  request='{}'
+  response='{"license_id":"44444444-4444-4444-4444-444444444444","checked_in":true,"state":"ACTIVE","checkin_interval_seconds":3600,"last_checkin_at":"2026-11-14T01:00:00Z","next_checkin_at":"2026-11-14T02:00:00Z","version":3}'
+  note="请求体必须为空。未启用签到时仍返回 200，且 checked_in 为 false，时间字段为 null。"
+/>
 
 未启用签到时仍返回 200，且 `checked_in` 为 `false`，时间字段为 `null`。`DRAFT`、`SUSPENDED`、`REVOKED`、`RETIRED`、`EXPIRED` 不可签到。
 
@@ -105,34 +98,17 @@ POST /api/v1/licenses/{license_id}/issue
 
 激活（节点锁定）：
 
-```http
-POST /api/v1/licenses/{license_id}/machines
-```
-
-```json
-{ "fingerprint": "device-stable-id", "name": "studio-a" }
-```
+<EndpointSample
+  method="POST"
+  path="/api/v1/licenses/{license_id}/machines"
+  status="201"
+  auth="License Token"
+  request='{"fingerprint":"device-stable-id","name":"studio-a"}'
+  response='{"machine_id":"55555555-5555-5555-5555-555555555555","binding_id":"66666666-6666-6666-6666-666666666666","fingerprint":"device-stable-id","name":"studio-a","owner_id":null,"seats_occupied":1,"effective_max_seats":5,"idempotent":false,"overage":false,"machine_token":"lrm_mt_…"}'
+  note="machine_token 仅在客户端令牌引导的首次成功时出现。响应形状为 MachineActivateOut。"
+/>
 
 请求还可包含可选的 `owner_id`、`group_id`、`fingerprint_components`、`cores`、`memory_bytes`、`disk_bytes`、`ip`、`hostname`、`platform` 与 `metadata`。若策略配置了资源上限，需要提供对应的测量值；这些值由客户端报告，不代表硬件可信证明。
-
-`201` 响应形状（`MachineActivateOut`）：
-
-```json
-{
-  "machine_id": "55555555-5555-5555-5555-555555555555",
-  "binding_id": "66666666-6666-6666-6666-666666666666",
-  "fingerprint": "device-stable-id",
-  "name": "studio-a",
-  "owner_id": null,
-  "seats_occupied": 1,
-  "effective_max_seats": 5,
-  "idempotent": false,
-  "overage": false,
-  "machine_token": "lrm_mt_…"
-}
-```
-
-`machine_token` 仅在客户端令牌引导的首次成功时出现。
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
@@ -150,38 +126,37 @@ POST /api/v1/licenses/{license_id}/machines
 
 换机请求示例：
 
-```json
-{
-  "from_machine_id": "55555555-5555-5555-5555-555555555555",
-  "to_fingerprint": "new-device-fp",
-  "to_name": "laptop-2",
-  "idempotency_key": "unique-client-key"
-}
-```
+<EndpointSample
+  method="POST"
+  path="/api/v1/licenses/{license_id}/migrate-machine"
+  auth="管理员 JWT 或适用的客户端令牌"
+  request='{"from_machine_id":"55555555-5555-5555-5555-555555555555","to_fingerprint":"new-device-fp","to_name":"laptop-2","idempotency_key":"unique-client-key"}'
+  note="idempotency_key 必填。首次成功可返回新机 machine_token；使用同一幂等键重放不再返回明文。"
+/>
 
 首次成功可返回新机 `machine_token`；使用同一幂等键重放不再返回明文。
 
 ## 租约
 
-```http
-POST /api/v1/licenses/{license_id}/leases
-```
-
-```json
-{ "fingerprint": "device-stable-id", "name": "render-node" }
-```
+<EndpointSample
+  method="POST"
+  path="/api/v1/licenses/{license_id}/leases"
+  auth="License Token"
+  request='{"fingerprint":"device-stable-id","name":"render-node"}'
+  note="还可选 process_key、process_name 以及与激活相同的资源测量字段。响应（LeaseOut）包含 lease_id、machine_id、state、seq、last_heartbeat_at、expires_at、leases_open、effective_max_concurrent、idempotent，以及可能出现的一次性 machine_token。"
+/>
 
 还可选 `process_key`、`process_name` 以及与激活相同的资源测量字段。响应（`LeaseOut`）包含 `lease_id`、`machine_id`、`state`、`seq`、`last_heartbeat_at`、`expires_at`、`leases_open`、`effective_max_concurrent`、`idempotent`，以及可能出现的一次性 `machine_token`。
 
 心跳：
 
-```http
-POST /api/v1/leases/{lease_id}/heartbeat
-```
-
-```json
-{ "seq": 2, "fingerprint": "device-stable-id" }
-```
+<EndpointSample
+  method="POST"
+  path="/api/v1/leases/{lease_id}/heartbeat"
+  auth="Machine Token"
+  request='{"seq":2,"fingerprint":"device-stable-id"}'
+  note="seq 必须大于当前值。fingerprint 可选，若提供则必须与租约机器一致。"
+/>
 
 `seq` 必须大于当前值。`fingerprint` 可选，若提供则必须与租约机器一致。
 
@@ -203,82 +178,29 @@ POST /api/v1/leases/{lease_id}/heartbeat
 
 ## 在线校验
 
-```http
-POST /api/v1/licenses/{license_id}/validate
-```
-
-```json
-{
-  "fingerprint": "device-stable-id",
-  "entitlements": ["feature.a"]
-}
-```
+<EndpointSample
+  method="POST"
+  path="/api/v1/licenses/{license_id}/validate"
+  status="200"
+  auth="License Token 或 Machine Token"
+  request='{"fingerprint":"device-stable-id","entitlements":["feature.a"]}'
+  response='{"decision":"allow","allowed":true,"deny_code":null,"phase":"…","expired_access":false,"state":"ACTIVE","evaluated_at":"2026-11-29T12:00:00Z","authority_ends_at":"2027-12-31T00:00:00Z","effective_grace_ends_at":null,"checkin_required":false,"checkin_interval_seconds":null,"last_checkin_at":null,"next_checkin_at":null,"lookup":"license_id","license":{"id":"44444444-4444-4444-4444-444444444444","state":"ACTIVE","mode":"NODE_LOCKED","starts_at":null,"expires_at":"2027-12-31T00:00:00Z","trial_ends_at":null,"grace_ends_at":null},"occupancy":{"checked":true,"status":"held","mode":"NODE_LOCKED","fingerprint_matched":true,"machine_id":"55555555-5555-5555-5555-555555555555","seats_occupied":1,"effective_max_seats":5,"leases_open":0,"effective_max_concurrent":0},"entitlements":{"requested":["feature.a"],"granted":["feature.a"],"missing":[]},"usage":{},"overage":{"signaled":false,"codes":[],"dimensions":[]}}'
+  note="decision 可为 allow、deny、grace 或 expired。即使判定为拒绝，HTTP 状态仍是 200，拒绝原因在 deny_code。"
+/>
 
 可选字段还包括 `machine_id`、`jti`、`usage`、`product`、`policy`、`environment`、`user`、`machine`、`fingerprints`、`components`、`checksum`、`version`。`entitlements` 区分大小写，最多 50 项。按密钥校验使用 `POST /licenses/validate-by-key`，并在同样的字段之外加上必填的 `license_key`。
 
-响应（`ValidateResponse`）包含：
-
-```json
-{
-  "decision": "allow",
-  "allowed": true,
-  "deny_code": null,
-  "phase": "…",
-  "expired_access": false,
-  "state": "ACTIVE",
-  "evaluated_at": "2026-11-29T12:00:00Z",
-  "authority_ends_at": "2027-12-31T00:00:00Z",
-  "effective_grace_ends_at": null,
-  "checkin_required": false,
-  "checkin_interval_seconds": null,
-  "last_checkin_at": null,
-  "next_checkin_at": null,
-  "lookup": "license_id",
-  "license": {
-    "id": "44444444-4444-4444-4444-444444444444",
-    "state": "ACTIVE",
-    "mode": "NODE_LOCKED",
-    "starts_at": null,
-    "expires_at": "2027-12-31T00:00:00Z",
-    "trial_ends_at": null,
-    "grace_ends_at": null
-  },
-  "occupancy": {
-    "checked": true,
-    "status": "held",
-    "mode": "NODE_LOCKED",
-    "fingerprint_matched": true,
-    "machine_id": "55555555-5555-5555-5555-555555555555",
-    "seats_occupied": 1,
-    "effective_max_seats": 5,
-    "leases_open": 0,
-    "effective_max_concurrent": 0
-  },
-  "entitlements": {
-    "requested": ["feature.a"],
-    "granted": ["feature.a"],
-    "missing": []
-  },
-  "usage": {},
-  "overage": { "signaled": false, "codes": [], "dimensions": [] }
-}
-```
-
-`decision` 的取值是 `allow`、`deny`、`grace` 或 `expired`。`lookup` 为 `license_id` 或 `license_key`。即使判定为拒绝，HTTP 状态仍是 200，拒绝原因在 `deny_code`。
+响应形状为 `ValidateResponse`。`lookup` 为 `license_id` 或 `license_key`。
 
 ## 离线证与签名公钥
 
-```http
-POST /api/v1/licenses/{license_id}/offline-certificates
-```
-
-```json
-{
-  "ttl_seconds": 3600,
-  "idempotency_key": "optional-client-key",
-  "allow_override": false
-}
-```
+<EndpointSample
+  method="POST"
+  path="/api/v1/licenses/{license_id}/offline-certificates"
+  auth="License Token 或 Machine Token"
+  request='{"ttl_seconds":3600,"idempotency_key":"optional-client-key","allow_override":false}'
+  note="ttl_seconds 若提供，必须大于 0 且不超过 604800（7 天）。产品面必须保持 allow_override=false。响应包含 certificate（含 alg、kid、iss、sub、iat、exp、entitlements、machine_constraints、sig，不含私钥）、顶层 kid / alg、account_id、license_id 与 idempotent_replay。"
+/>
 
 `ttl_seconds` 若提供，必须大于 0 且不超过 604800（7 天）。产品面必须保持 `allow_override=false`。
 

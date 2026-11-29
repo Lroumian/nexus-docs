@@ -1,0 +1,295 @@
+.nx-doc {
+  max-width: 46rem;
+  margin: 0 auto;
+}
+
+.nx.is-home .nx-doc {
+  max-width: 1120px;
+  padding: 0 24px;
+}
+.nx.is-home .nx-doc > p,
+.nx.is-home .nx-doc > h2,
+.nx.is-home .nx-doc > ul,
+.nx.is-home .nx-doc > ol {
+  max-width: 42rem;
+}
+
+
+.nx-doc :first-child {
+  margin-top: 0;
+}
+
+.nx-doc h1,
+.nx-doc h2,
+.nx-doc h3,
+.nx-doc h4 {
+  font-family: var(--nx-font-display);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+  color: var(--nx-ink);
+}
+
+.nx-doc h1 {
+  font-size: clamp(2rem, 4vw, 2.7rem);
+  margin: 0 0 1.1rem;
+}
+
+.nx-doc h2 {
+  font-size: 1.55rem;
+  margin: 2.4rem 0 0.85rem;
+  padding-top: 0.4rem;
+}
+
+.nx-doc h3 {
+  font-size: 1.22rem;
+  margin: 1.8rem 0 0.6rem;
+}
+
+.nx-doc p,
+.nx-doc li {
+  color: var(--nx-ink-2);
+}
+
+.nx-doc p {
+  margin: 0 0 1rem;
+}
+
+.nx-doc ul,
+.nx-doc ol {
+  margin: 0 0 1rem;
+  padding-left: 1.2rem;
+}
+
+.nx-doc li + li {
+  margin-top: 0.3rem;
+}
+
+.nx-doc hr {
+  border: 0;
+  border-top: 1px solid var(--nx-line);
+  margin: 2rem 0;
+}
+
+.nx-doc table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  margin: 0 0 1.4rem;
+  display: block;
+  overflow-x: auto;
+}
+
+.nx-doc th,
+.nx-doc td {
+  border-bottom: 1px solid var(--nx-line);
+  padding: 0.55rem 0.7rem 0.55rem 0;
+  text-align: left;
+  vertical-align: top;
+}
+
+.nx-doc th {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--nx-ink-3);
+  font-weight: 600;
+  font-family: var(--nx-font-sans);
+}
+
+.nx-doc tr:hover td {
+  background: color-mix(in srgb, var(--nx-paper-sunken) 55%, transparent);
+}
+
+.nx-doc td code,
+.nx-doc p code,
+.nx-doc li code {
+  font-size: 0.86em;
+  background: var(--nx-paper-sunken);
+  border: 1px solid var(--nx-line);
+  padding: 0.05em 0.35em;
+  border-radius: 3px;
+  color: var(--nx-ink);
+}
+
+.nx-doc .header-anchor {
+  float: left;
+  margin-left: -0.85em;
+  opacity: 0;
+  text-decoration: none;
+  color: var(--nx-accent);
+  font-weight: 500;
+}
+
+.nx-doc h2:hover .header-anchor,
+.nx-doc h3:hover .header-anchor,
+.nx-doc h2:focus-within .header-anchor,
+.nx-doc h3:focus-within .header-anchor {
+  opacity: 1;
+}
+
+.nx-doc div[class*="language-"] {
+  position: relative;
+  margin: 0 0 1.3rem;
+  border: 1px solid var(--nx-line);
+  background: var(--nx-paper-elev);
+  overflow: hidden;
+}
+
+.nx-doc div[class*="language-"] .lang {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  font-family: var(--nx-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--nx-ink-3);
+}
+
+.nx-doc div[class*="language-"] button.copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 2;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--nx-line);
+  background: var(--nx-paper);
+  color: var(--nx-ink-2);
+  font-size: 11px;
+  font-family: var(--nx-font-sans);
+  opacity: 0;
+  transition: opacity 0.16s var(--nx-ease), background 0.16s var(--nx-ease);
+}
+
+.nx-doc div[class*="language-"]:hover button.copy,
+.nx-doc div[class*="language-"] button.copy:focus-visible,
+.nx-doc div[class*="language-"] button.copy.copied {
+  opacity: 1;
+}
+
+.nx-doc div[class*="language-"] button.copy::before {
+  content: "复制";
+}
+
+.nx-doc div[class*="language-"] button.copy.copied::before {
+  content: "已复制";
+}
+
+.nx-doc div[class*="language-"] button.copy > span,
+.nx-doc div[class*="language-"] button.copy .visually-hidden {
+  display: none;
+}
+
+.nx-doc pre {
+  margin: 0;
+  padding: 2rem 1rem 1rem;
+  overflow: auto;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.nx-doc pre, .nx-doc code {
+  color: var(--nx-ink);
+}
+
+html:not(.dark) .nx-doc .shiki,
+html:not(.dark) .nx-doc .shiki span {
+  color: var(--shiki-light);
+  background: transparent !important;
+}
+
+html.dark .nx-doc .shiki,
+html.dark .nx-doc .shiki span {
+  color: var(--shiki-dark);
+  background: transparent !important;
+}
+
+.nx-doc blockquote {
+  margin: 0 0 1.3rem;
+  padding: 0.2rem 0 0.2rem 1rem;
+  border-left: 2px solid var(--nx-accent);
+  color: var(--nx-ink-2);
+}
+
+.nx-cta,
+.nx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 16px;
+  text-decoration: none !important;
+  font-weight: 600;
+  font-size: 14px;
+  border: 1px solid transparent;
+  transition: transform 0.16s var(--nx-ease), background 0.16s var(--nx-ease), color 0.16s var(--nx-ease), border-color 0.16s var(--nx-ease);
+}
+
+.nx-btn-primary {
+  background: var(--nx-ink);
+  color: var(--nx-paper) !important;
+}
+
+.nx-btn-primary:hover {
+  background: var(--nx-accent-2);
+  color: #fff !important;
+  transform: translateY(-1px);
+}
+
+.nx-btn-ghost {
+  background: transparent;
+  color: var(--nx-ink) !important;
+  border-color: var(--nx-line-strong);
+}
+
+.nx-btn-ghost:hover {
+  border-color: var(--nx-ink);
+  transform: translateY(-1px);
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  margin: 8px 0 28px;
+}
+
+.card-grid a {
+  display: block;
+  padding: 18px 18px 16px;
+  border: 1px solid var(--nx-line);
+  background: var(--nx-paper-elev);
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.18s var(--nx-ease), border-color 0.18s var(--nx-ease), box-shadow 0.18s var(--nx-ease);
+}
+
+.card-grid a:hover {
+  transform: translateY(-2px);
+  border-color: var(--nx-accent);
+  box-shadow: var(--nx-shadow-sm);
+  text-decoration: none;
+}
+
+.card-grid .kicker {
+  font-family: var(--nx-font-mono);
+  color: var(--nx-accent-ink);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.card-grid h3 {
+  margin: 8px 0 6px;
+  font-size: 1.15rem;
+}
+
+.card-grid p {
+  margin: 0;
+  color: var(--nx-ink-2);
+  font-size: 14px;
+}

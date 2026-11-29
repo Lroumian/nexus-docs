@@ -1,0 +1,66 @@
+.nx-page-enter {
+  animation: nx-enter 0.42s var(--nx-ease) both;
+}
+
+@keyframes nx-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nx-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nx-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes nx-pulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+
+@keyframes nx-orb {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(8%, 6%, 0) scale(1.06); }
+  100% { transform: translate3d(0, 0, 0) scale(1); }
+}
+
+.nx-reveal {
+  animation: nx-rise 0.7s var(--nx-ease) both;
+}
+
+.nx-hero .orb {
+  animation: nx-orb 16s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nx-page-enter,
+  .nx-reveal,
+  .nx-hero .orb,
+  .flow-line path,
+  .nx-pager a,
+  .card-grid a,
+  .nx-btn,
+  .nx-cta {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+}

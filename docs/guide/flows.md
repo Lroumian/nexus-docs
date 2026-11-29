@@ -2,6 +2,8 @@
 
 本节把已落地的命令串成几条常见路径。所有路径都以 `/api/v1` 为前缀。时间以服务端 UTC 为准。
 
+<FlowPlayground />
+
 ## 管理面准备
 
 1. `POST /auth/login` 获取管理员 JWT。
