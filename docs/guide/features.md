@@ -85,7 +85,7 @@ X-LRM-Environment: <environment-key-or-id>
 | `max_seats` / `max_concurrent` | 节点锁定席位或浮动并发上限（对应模式必填 ≥1） |
 | `max_transfers` / `transfer_window_days` / `transfers_unlimited` | 换机配额与窗口 |
 | `duration` | 可选商业期限秒数（≥86400）；未设时签发常需显式 `expires_at` |
-| `expiration_strategy` | `RESTRICT_ACCESS` / `REVOKE_ACCESS` / `MAINTAIN_ACCESS` / `ALLOW_ACCESS` |
+| `expiration_strategy` | `RESTRICT_ACCESS` / `REVOKE_ACCESS` / `MAINTAIN_ACCESS` / `ALLOW_ACCESS`。当前生效值见下方「进阶」：`MAINTAIN_ACCESS` / `ALLOW_ACCESS` 会被折成 `REVOKE_ACCESS` |
 | `authentication_strategy` | `TOKEN`（默认）/ `LICENSE` / `MIXED` / `SESSION` / `NONE` |
 | `require_heartbeat` / `heartbeat_duration` 等 | 机器心跳要求与清理/复活策略 |
 | `grace_period_seconds` | 宽限秒数 |
@@ -107,7 +107,9 @@ X-LRM-Environment: <environment-key-or-id>
 - `TOKEN`：产品面用 License Token / Machine Token（`Bearer lrm_lt_…` / `lrm_mt_…`）。
 - `LICENSE` / `MIXED`：允许许可证密钥头认证；`MIXED` 同时允许令牌路径。
 - `SESSION`：启用许可证会话（Cookie / CSRF）路径，见会话相关 API；与面板式长期后台进程常见路径不同。
-- `expiration_strategy=REVOKE_ACCESS`：到期后拒绝访问（默认）。`MAINTAIN_ACCESS` / `ALLOW_ACCESS` 可使校验 `decision` 变为 `expired` 且 `allowed=true`（仍带 `expired_access`）；上线前必须按产品安全策略单独验收，不要默认打开。
+- `expiration_strategy` 的默认值是 `REVOKE_ACCESS`：到期且宽限已尽后拒绝访问。
+- 策略字段**可以保存** `MAINTAIN_ACCESS` 或 `ALLOW_ACCESS`，但当前实现的 `effective_expiration_strategy` 会把这两项**一律折成** `REVOKE_ACCESS`，不论是否设置了 `post_expiry_access_effective`。因此在线校验在到期后给出 `decision=deny`、`deny_code=LRM_LIC_EXPIRED`，**不会**因为这两项变成 `decision=expired` 且 `allowed=true`。过期后放行仍待安全复审，不要把它写成已开放的能力。
+- `RESTRICT_ACCESS` 只有在快照 `post_expiry_access_effective=true` 时才成为生效策略。在线校验会先暂缓过期拒绝以便继续检查后续门闸，最后仍写回 `deny_code=LRM_LIC_EXPIRED`。发行物的过期窗口检查是另一条路径：已确认的 `RESTRICT_ACCESS` 下，发行时间不晚于权威截止的制品可以不被该窗口拒绝；发行晚于截止则为 `LRM_REL_OUTSIDE_EXPIRY_WINDOW`。
 
 ### 组合
 
@@ -125,16 +127,26 @@ X-LRM-Environment: <environment-key-or-id>
 
 ### 是什么
 
-账户下的被授权方。`POST /api/v1/customers` 创建；可 `ban` / `unban`。
+账户下的被授权方（控制台叫「用户」，路径 `/users`，`/customers` 会重定向过去）。客户不是管理台登录的团队成员；团队成员见 [管理台功能](/guide/console#团队成员)。
+
+客户字段包括 `name`、`first_name`、`last_name`、`email`、`company`、`notes`、`external_ref`、`metadata`、`group_id`，以及客户角色 `role`：`user`（默认）、`admin`、`developer`、`read_only`、`sales_agent`、`support_agent`。
 
 ### 怎么用
 
-发证时可绑 `customer_id`。校验可传 `user`（客户 ID 或邮箱）做 user scope。
+1. 创建客户：`POST /api/v1/customers`。可选设置客户密码（6–128 字符）与 `permissions`。
+2. 发证时绑定 `customer_id`。
+3. 查看客户关联：`GET /customers/{id}/licenses`、`/products`、`/machines`。
+4. 禁用：`POST /customers/{id}/ban`（别名 `/actions/ban`）；解除：`POST /customers/{id}/unban`。
+5. 删除：`DELETE /customers/{id}`。没有许可证引用时硬删除（204）；仍有许可证引用时改为软禁用并返回 200 与客户内容。
+
+校验请求可传 `user`（客户 ID 或邮箱）做 user scope。
 
 ### 组合
 
 - 客户被禁用后，校验可给出 `deny_code=LRM_LIC_BANNED`（在决策路径中优先于部分状态码）。
 - 与 `require_user_scope` 组合：缺省或错误用户 → `LRM_SCOPE_USER_*`。
+- 客户 + 组：客户可带 `group_id`；组的 `max_users` 限制该组客户数。
+- 客户 + 导入导出：客户是可导出的资源之一，见 [管理台功能](/guide/console#导入-导出)。
 
 ---
 
@@ -243,9 +255,11 @@ POST /api/v1/licenses/{license_id}/migrate-machine
 
 ### 怎么用
 
-1. `POST /licenses/{id}/leases` 取租（`fingerprint` 等）。
-2. `POST /leases/{id}/heartbeat`，`seq` 必须严格大于服务端当前值。
-3. `DELETE /leases/{id}` 释放。
+1. 取租：`POST /api/v1/licenses/{license_id}/leases`，请求体至少含 `fingerprint`，可带 `name`。策略设置了 CPU、内存或磁盘上限时，需要带 `cores`、`memory_bytes`、`disk_bytes`。`process_key` / `process_name` 可区分进程占用。
+2. 保存响应中的 `lease_id` 与 `seq`。响应还包含 `machine_id`、`state`、`expires_at`、`leases_open`、`effective_max_concurrent`、`idempotent`，以及可能出现的一次性 `machine_token`。
+3. 在 `expires_at` 之前续期：`POST /api/v1/leases/{lease_id}/heartbeat`，`seq` 必须严格大于服务端当前值。落后时返回 `LRM_LEASE_SEQ_STALE`，不要刷新本地到期时间。心跳里的 `fingerprint` 可选，但若提供必须与租约机器一致，否则 `LRM_LEASE_OWNER_MISMATCH`。
+4. 退出：`DELETE /api/v1/leases/{lease_id}`。对已关闭租约再次释放是幂等成功。
+5. 运维：`POST /api/v1/leases/reclaim` 回收过期租约，不是客户端主路径。
 
 详见 [激活与占用](/integration/activate)。
 
@@ -281,15 +295,42 @@ POST /api/v1/licenses/{license_id}/migrate-machine
 
 ## 9. 签到、心跳与用量
 
-| 能力 | 接口 | 说明 |
-| --- | --- | --- |
-| 定期签到 | `POST /licenses/{id}/check-in`（空体） | 策略 `checkin_interval_seconds` 启用后，逾期校验 `LRM_LIC_CHECKIN_REQUIRED` |
-| 机器心跳 | `POST /machines/{id}/ping-heartbeat`（`/ping` 别名） | 策略 `require_heartbeat` 时 |
-| 租约心跳 | `POST /leases/{id}/heartbeat` | 浮动模式 |
-| 进程心跳 | `POST /processes/{id}/ping` | 进程占用 |
-| 用量 | `POST …/uses/increment` 等 | 受 `max_uses` 等约束；校验可 `LRM_DEC_USAGE_EXCEEDED` |
+这三件事都由服务端时钟判断，客户端不要用本地时间改写截止。
+
+### 定期签到
+
+策略规则 `checkin_interval_seconds` 启用签到。省略则关闭。已签发许可证使用签发时冻结的快照。
+
+```http
+POST /api/v1/licenses/{license_id}/check-in
+```
+
+请求体必须为空。成功时响应包含 `checked_in`、`last_checkin_at`、`next_checkin_at`。未启用签到时仍可能 200，但 `checked_in=false`。
+
+逾期后，在线校验 `deny_code=LRM_LIC_CHECKIN_REQUIRED`。恢复方式是签到，不是续期，也不是心跳。`DRAFT`、`SUSPENDED`、`REVOKED`、`RETIRED`、`EXPIRED` 不可签到。
+
+### 心跳
+
+- 机器：`POST /api/v1/machines/{machine_id}/ping-heartbeat`（别名 `/ping`）。策略 `require_heartbeat` 时，未开始可为 `LRM_ACT_HEARTBEAT_NOT_STARTED`，超时为 `LRM_ACT_HEARTBEAT_DEAD`。
+- 租约：`POST /api/v1/leases/{lease_id}/heartbeat`，`seq` 必须严格递增。
+- 进程：`POST /api/v1/processes/{process_id}/ping`。
+
+心跳维持的是占用存活，不是许可证续期。证到期后的码是 `LRM_LIC_EXPIRED`。
+
+### 用量
+
+`POST /licenses/{id}/uses/increment`、`decrement`、`reset` 调整用量计数。策略或许可证覆盖可设 `max_uses`。在线校验在硬用量超限时给出 `LRM_DEC_USAGE_EXCEEDED`。
 
 Worker 负责心跳清理等后台任务，见 [Worker](/config/workers)。
+
+### 组合
+
+| 组合 | 说明 |
+| --- | --- |
+| 签到 + 校验 | 先签到成功，再重试校验 |
+| 签到 + 续期 | 续期不重置 `next_checkin_at` |
+| 心跳 + 过期 | 心跳不能让已到期许可证重新可用 |
+| 用量 + 权益 | 用量超限与缺少权益是不同 `deny_code` |
 
 ---
 
@@ -297,19 +338,43 @@ Worker 负责心跳清理等后台任务，见 [Worker](/config/workers)。
 
 ### 是什么
 
-可复用能力码，可挂到策略或许可证。校验请求可带最多 50 个 `entitlements`（区分大小写）。
+可复用能力码，控制台 `/entitlements`。创建 `POST /api/v1/entitlements` 需要 `product_id`、`code`、`name`。`code` 创建后不可修改。
+
+状态：`DRAFT`、`ACTIVE`、`RETIRED`。
+
+- `POST /entitlements/{id}/enable`：`DRAFT → ACTIVE`。
+- `POST /entitlements/{id}/retire`：只能 `ACTIVE → RETIRED`。
+- 已 `RETIRED` 的权益不能再更新（409 `LRM_ENT_RETIRED`）。
+
+### 怎么用
+
+1. 在产品下创建权益，得到 `DRAFT`。
+2. 启用权益，使其成为 `ACTIVE`。只有 `ACTIVE` 的权益可以被挂到策略或许可证。
+3. 挂到策略：`POST /api/v1/policies/{policy_id}/entitlements`；挂到许可证：`POST /api/v1/licenses/{license_id}/entitlements`。也可以读取或解除：`GET` / `DELETE` 对应路径。
+4. 客户端校验时在请求体 `entitlements` 中列出要检查的权益码，最多 50 个，区分大小写。
 
 ### 组合
 
 - 缺少所需权益 → `deny_code=LRM_DEC_ENTITLEMENT_MISSING`。
 - 显式传空数组 → `LRM_SCOPE_ENTITLEMENT_EMPTY`。
 - 响应中的 `entitlements.granted` / `missing` 供客户端展示，**不要**在本地重算授权。
+- 权益 + 策略 + 许可证：许可证可以同时拥有策略挂载的权益和许可证单独挂载的权益；以校验响应为准。
+- 权益 + 发行约束：发行可以按权益限制可下载的版本，见 [发行与升级](/integration/releases)。
 
 ---
 
 ## 11. 离线证与吊销列表
 
-在线签发 `POST /licenses/{id}/offline-certificates`，客户端**本地**验签；无“代验签”HTTP 接口。公钥：`GET /signing-keys/current/public`。吊销同步：`GET /revocations`。详见 [离线检验](/integration/offline)。
+### 怎么用
+
+1. 在线签发：`POST /api/v1/licenses/{license_id}/offline-certificates`，可用 LT、MT 或管理员凭证。请求可带 `ttl_seconds`（大于 0，不超过 7 天）与 `idempotency_key`。产品面保持 `allow_override=false`。
+2. 客户端保存证书，按 `kid` 选择公钥：`GET /api/v1/signing-keys/current/public` 或 `GET /api/v1/signing-keys/{kid}/public`。
+3. 本地验签：检查必填字段 → 找公钥 → Ed25519 验签规范 JSON → 比较 `iat` / `exp` → 单调时钟锚 → 吊销列表 → 权益与机器约束。
+4. 需要吊销感知时同步 `GET /api/v1/revocations`。
+
+没有“代客户端验签”的 HTTP 接口。针对单台机器的签名机器文件是另一条路径，见 [设备、组件、进程与分发](/guide/distribution#进阶-签出签名机器文件)。
+
+详见 [离线检验](/integration/offline)。
 
 与在线校验组合：离线窗内信任本地证；联网后应复验并同步吊销。`scheme=ED25519_SIGN` 作用于密钥/离线签名材料，不给在线 validate JSON 自动加签名字段。
 
@@ -317,7 +382,16 @@ Worker 负责心跳清理等后台任务，见 [Worker](/config/workers)。
 
 ## 12. 发行与升级检查
 
-`GET /api/v1/releases/actions/upgrade`，查询参数 `product`、`platform`、`filetype`、`version`，可选 `channel`（默认 `stable`）、`constraint`。有升级时 **303**（`Location` + JSON 含 `current`/`next`/制品）；无升级 **204**。详见 [发行与升级](/integration/releases)。
+### 怎么用（管理面）
+
+1. 可选：在「软件包」创建软件包并选择引擎（`pypi`、`tauri`、`rubygems`、`npm`、`oci`、`raw`）。
+2. 创建发行：`POST /api/v1/releases`，`product_id` 与 `version` 必填，`channel` 默认 `stable`，初始状态默认 `DRAFT`。
+3. 上传制品：`POST /api/v1/artifacts` 返回 303，再向 `Location` 指向的上传地址 `PUT` 文件。
+4. 发布：`POST /api/v1/releases/{release_ref}/actions/publish`。下架：`…/actions/yank`。
+
+### 客户端升级检查
+
+`GET /api/v1/releases/actions/upgrade`，查询参数 `product`、`platform`、`filetype`、`version`，可选 `channel`（默认 `stable`）、`constraint`。有升级时 **303**（`Location` + JSON 含 `current`/`next`/制品）；无升级 **204**。详见 [发行与升级](/integration/releases) 与 [设备、组件、进程与分发](/guide/distribution#软件包、制品与发行)。
 
 与授权验证分离：即使升级未配置制品，激活/校验仍可独立联调。
 
@@ -325,7 +399,21 @@ Worker 负责心跳清理等后台任务，见 [Worker](/config/workers)。
 
 ## 13. Webhook
 
-出站事件需验签后再授信。见 [Webhook](/integration/webhooks)。与许可证生命周期组合：吊销、签发等事件可用于你的业务系统同步，但**不能**代替客户端在线校验。
+### 怎么用
+
+1. `POST /api/v1/webhooks` 创建端点，保存只出现一次的共享密钥。控制台在「Webhook 端点」`/webhook-endpoints`。
+2. 确保 Webhook Worker 在运行，否则队列中的事件不会投递。
+3. `POST /webhooks/{id}/ping` 做同步连通性探测。
+4. 接收方按 `X-LRM-Signature: v1=<hex>` 验签。签名内容是 `{timestamp}.{event_id}.{原始请求体}` 的 HMAC-SHA256；同时发送 `X-LRM-Timestamp`、`X-LRM-Event-Id`、`X-LRM-Webhook-Id`。接收方时间窗口为 ±300 秒。
+5. 查看投递：`/webhooks/{id}/deliveries`；事件与尝试：`/webhook-events`。失败事件可 `POST /webhook-events/{event_id}/retry`。
+
+### 进阶
+
+- 单次投递最多 8 次尝试。失败后的退避依次为 1 分钟、5 分钟、15 分钟、30 分钟、1 小时、2 小时、4 小时、8 小时。
+- 重试会使用新的时间戳和新签名，但 `event_id` 与请求体不变。接收方应按 `event_id` 去重。
+- 轮换密钥：`rotate-secret`，立即替换接收方保存的密钥。
+
+见 [Webhook](/integration/webhooks)。与许可证生命周期组合：吊销、签发等事件可用于你的业务系统同步，但**不能**代替客户端在线校验。
 
 ---
 
@@ -351,6 +439,12 @@ Worker 负责心跳清理等后台任务，见 [Worker](/config/workers)。
 
 单设备且 `max_transfers=0`：管理员在控制台解绑或代为 migrate。  
 允许换机：客户端走 `migrate-machine` + 幂等键，禁止 unbind+activate。
+
+---
+
+## 15. 管理台与插件
+
+团队、组、密钥池、导入导出、审计、指标、签名密钥、双因素和默认权限见 [管理台功能](/guide/console)。插件市场、安装、签名校验、Native / Isolated、权限授权、schema 迁移和动态配置见 [插件系统](/guide/plugins)。设备与激活视图、机器文件、克隆隔离、组件、进程、软件包、制品、引擎目录、开发者设置、搜索、许可证会话与账号找回见 [设备、组件、进程与分发](/guide/distribution)。
 
 ---
 

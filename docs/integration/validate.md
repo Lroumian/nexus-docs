@@ -40,7 +40,7 @@ Authorization: Bearer <LT、MT 或管理员凭证>
 | 字段 | 说明 |
 | --- | --- |
 | `decision` | `allow` / `deny` / `grace` / `expired` |
-| `allowed` | `decision != "deny"`（因此 `grace` 与部分过期放行策略下 `expired` 可为 true） |
+| `allowed` | `decision != "deny"`。当前到期后的在线校验是 `deny`，不会因为策略保存了 `MAINTAIN_ACCESS` / `ALLOW_ACCESS` 而放行 |
 | `deny_code` | 拒绝原因；允许时为 `null` |
 | `phase` | 期限相位（与服务端 period 求值一致） |
 | `expired_access` | `decision == "expired"` 时为 true |
@@ -58,7 +58,7 @@ HTTP 始终为 200（业务路径）。根据 `decision` 分支：
 
 - `allow` / `grace`：业务可用或处于宽限（仍建议展示宽限提示）。
 - `deny`：查看 `deny_code`，禁止当成网络抖动。
-- `expired`：过期后仍被策略允许的受限访问；`allowed` 为 true，但应按产品政策限制功能。
+- `expired`：响应枚举里保留了这个取值，`allowed` 在该取值下为 true。但当前实现把 `ALLOW_ACCESS` / `MAINTAIN_ACCESS` 折成 `REVOKE_ACCESS`，到期且宽限已尽的在线校验实际返回 `decision=deny`、`deny_code=LRM_LIC_EXPIRED`。客户端不要依赖 `decision=expired` 做放行。
 - 认证、参数或传输错误才走 HTTP 4xx/5xx。
 
 通过校验不等于已经绑定、持有租约、完成续期或持有离线证。客户端不要在本地重算期限或权利。

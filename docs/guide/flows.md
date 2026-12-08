@@ -56,7 +56,7 @@
 | 事件 | 校验中常见表现 | 写路径（激活/取租等） |
 | --- | --- | --- |
 | 到期且不可访问 | `deny` + `LRM_LIC_EXPIRED` | 拒绝新占用；优先于普通租约过期码 |
-| 策略允许过期后受限访问 | `decision=expired`，`allowed=true` | 仍受策略与安全验收约束 |
+| 策略保存了 `MAINTAIN_ACCESS` / `ALLOW_ACCESS` | 当前仍按拒绝处理：`deny` + `LRM_LIC_EXPIRED`。这两项会被折成 `REVOKE_ACCESS`，过期后放行未开放 | 拒绝新占用 |
 | 吊销 | `LRM_LIC_REVOKED` | 密钥认证可直接 401 |
 | 暂停 | `LRM_LIC_STATE_INVALID` | 状态机拒绝占座 |
 | 租约过期但证有效 | 占用缺失 / `LRM_LEASE_EXPIRED` | 重新取租 |

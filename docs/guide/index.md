@@ -22,6 +22,21 @@ title: 介绍导览
     <h3>功能详解</h3>
     <p>逐项说明每个功能怎么用、进阶配置，以及功能之间的组合方式。</p>
   </a>
+  <a href="/nexus-docs/guide/console">
+    <div class="kicker">介绍</div>
+    <h3>管理台功能</h3>
+    <p>团队、组、密钥池、导入导出、审计与请求日志、指标、签名密钥、双因素与设置。</p>
+  </a>
+  <a href="/nexus-docs/guide/plugins">
+    <div class="kicker">介绍</div>
+    <h3>插件系统</h3>
+    <p>插件市场、安装与签名、Native / Isolated、权限授权、schema 迁移与动态配置。</p>
+  </a>
+  <a href="/nexus-docs/guide/distribution">
+    <div class="kicker">介绍</div>
+    <h3>设备、组件与分发</h3>
+    <p>设备与激活视图、机器文件、组件、进程、软件包、制品、引擎目录、开发者设置与搜索。</p>
+  </a>
   <a href="/nexus-docs/guide/quickstart">
     <div class="kicker">介绍</div>
     <h3>快速开始</h3>

@@ -82,7 +82,7 @@ POST /api/v1/licenses/validate-by-key
 
 ## 许可证权限字符串
 
-许可证（及由其派生的客户端凭证）携带权限列表，例如 `license.validate`、`machine.create`。缺权限时按路由映射返回鉴权失败。创建许可证时可显式设置 `permissions`；否则使用账户 `default_license_permissions` 或平台默认集。详见 [功能详解](/guide/features#5-许可证license与密钥)。
+许可证（及由其派生的客户端凭证）携带权限列表，例如 `license.validate`、`machine.create`。缺权限时按路由映射返回鉴权失败。创建许可证时可显式设置 `permissions`；否则使用账户 `default_license_permissions` 或平台默认集。详见 [功能详解](/guide/features#_5-许可证-license-与密钥)。
 
 ## 环境头
 
