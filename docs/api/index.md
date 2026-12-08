@@ -23,6 +23,8 @@ Nexus API 是 FastAPI 模块化单体，产品标题为 **LRM Licensing**。权�
 
 - 变更类客户端命令的幂等规则写在具体端点中。通用 HTTP `Idempotency-Key` 头尚未作为统一机制实现；离线证签发可在请求体里带 `idempotency_key`，换机则在请求体中必填该字段。
 - 可用 `X-LRM-Environment` 指定环境作用域（环境 key 或标识）。
+- 产品面除 `Bearer` LT/MT 外，在策略允许时还可使用 `Authorization: License <密钥>`；只读按密钥校验走 `POST /licenses/validate-by-key`。详见 [认证](/api/authentication)。
+- 在线校验业务拒绝仍为 HTTP 200，原因在 `deny_code`；不要与 4xx 认证错误混淆。
 
 ## 接下来
 

@@ -232,3 +232,13 @@
 | `GET` | `/webhook-public-keys/{account_id}/kids/{kid}` | 按 kid 读取 webhook 公钥 |
 
 验签步骤见 [Webhook 对接](/integration/webhooks)。
+
+## 发行与升级
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `GET` | `/releases/actions/upgrade` | 升级检查；查询参数 `product`、`platform`、`filetype`、`version`，可选 `channel`、`constraint` |
+| `GET` | `/releases/{release_ref}/actions/upgrade` | 按发行引用的升级检查 |
+
+有可用升级时返回 **303**（`Location` + JSON）；无升级返回 **204**。匿名调用在非 `OPEN` 分发策略下直接 204。对接说明见 [发行与升级](/integration/releases)。
+

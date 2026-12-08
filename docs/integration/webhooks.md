@@ -38,3 +38,20 @@ ok = verify_webhook_signature(
 - `GET /api/v1/webhook-public-keys/{account_id}/kids/{kid}`
 
 未知身份与非 webhook 用途的材料统一返回 `LRM_KEY_NOT_FOUND`。该接口有独立的来源与账户限流。
+
+## 怎么用（管理面）
+
+1. `POST /api/v1/webhooks` 创建端点并保存返回的共享密钥（只出现一次）。
+2. 确保 [Webhook Worker](/config/workers) 在运行，否则事件不会按队列投递。
+3. 用 `POST /webhooks/{id}/ping` 做连通性探测（同步，不排空正式队列）。
+4. 查看 `/webhooks/{id}/deliveries` 或 `/webhook-deliveries`；失败时对事件 `POST /webhook-events/{event_id}/retry`。
+5. 需要轮换时调用 `rotate-secret`，立即替换接收方保存的密钥。
+
+## 组合
+
+| 组合 | 说明 |
+| --- | --- |
+| Webhook + 许可证生命周期 | 可用于同步吊销/签发等到你的业务系统，但**不能**代替客户端在线校验。 |
+| Webhook + 升级 | 升级检查成功路径可能发出 `release.upgraded` 类事件（以实现为准）；接收方仍须验签。 |
+| Webhook + 限流 | 公钥读取接口有独立来源/账户限流；正式投递依赖 Worker 与目标可达性。 |
+

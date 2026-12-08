@@ -58,3 +58,15 @@ Authorization: Bearer <LT、MT 或管理员凭证>
 ## 吊销列表
 
 `GET /api/v1/revocations` 与 `GET /api/v1/revocations/status` 接受 LT、MT 或管理员凭证。`crl_mode=online` 时，校验前必须成功拉取并应用列表，失败为 `LRM_CRL_FETCH_FAILED`。`crl_mode=offline` 只使用本地缓存和证书本身的有效期，没有缓存时不能永久放行。服务端若标记截断（`truncated=true`），客户端应替换而非合并本地缓存。
+
+## 进阶与组合
+
+| 组合 | 说明 |
+| --- | --- |
+| 离线证 + 在线校验 | 联网后应再次 `validate`；不要无限延长离线窗来规避吊销。 |
+| 离线证 + CRL | `crl_mode=online` 必须成功拉取；`offline` 仅用缓存，无缓存不可永久放行。 |
+| 离线证 + 策略 TTL | 请求 `ttl_seconds` 不能超过策略/实现上限（7 天）与试用剩余时间。 |
+| 离线证 + `allow_override` | 产品面必须为 `false`；管理员覆盖会审计且权限不足会 403。 |
+| `ED25519_SIGN` 策略 scheme | 描述签名材料类别；**不会**给在线 JSON 校验响应自动附带可验签字段。 |
+| 长 TTL + 安全锚 | 超过一小时的证要求安全单调锚，否则本地 `LRM_CERT_SECURE_STORE_REQUIRED`。 |
+
