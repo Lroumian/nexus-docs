@@ -29,4 +29,4 @@ Nexus 是 **LRM Licensing** 授权平台的产品名。它面向需要自托管�
 
 在线 JSON 校验响应依赖 HTTPS 传输完整性，**不是**带独立响应签名的旧式授权协议；不要把策略里的签名 scheme 理解成 validate 响应已签名。
 
-后续可按顺序阅读：[核心概念](/guide/concepts) → [功能详解](/guide/features) → [快速开始](/guide/quickstart) → [典型流程](/guide/flows)。
+后续可按顺序阅读：[快速开始](/guide/quickstart) → [学习与引导](/guide/learn) → [核心概念](/guide/concepts) → [功能详解](/guide/features) → [典型流程](/guide/flows)。

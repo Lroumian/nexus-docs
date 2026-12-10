@@ -42,6 +42,11 @@ title: 介绍导览
     <h3>快速开始</h3>
     <p>用 Compose 或本地进程拉起 API 与控制台，完成健康检查。</p>
   </a>
+  <a href="/nexus-docs/guide/learn">
+    <div class="kicker">介绍</div>
+    <h3>学习与引导</h3>
+    <p>控制台三阶段引导：简单、进阶、行云如水；可重复学习且不删业务数据。</p>
+  </a>
   <a href="/nexus-docs/guide/flows">
     <div class="kicker">介绍</div>
     <h3>典型流程</h3>
