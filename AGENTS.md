@@ -1,0 +1,3 @@
+# Nexus portal engineering rules
+
+Read DESIGN.md and skills/nexus-portal/SKILL.md before changing public UI. Preserve VitePress, existing routes, base path and deployment unless a migration is approved. Use shared tokens and components. Public content must be supported by released product contracts; never publish private source, secrets, customer data or internal security details. Label planned features explicitly. Do not invent API examples. Work on isolated branches; do not deploy or merge without review. Validate build, links, keyboard navigation, responsive layouts and reduced motion. Record actual results, never claim unrun tests passed.
