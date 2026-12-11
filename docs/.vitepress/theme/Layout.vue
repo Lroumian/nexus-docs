@@ -6,6 +6,7 @@ import NxSidebar from './components/NxSidebar.vue'
 import NxOutline from './components/NxOutline.vue'
 import NxSearch from './components/NxSearch.vue'
 import NxHero from './components/NxHero.vue'
+import PortalCapabilities from './components/PortalCapabilities.vue'
 import LifecycleFlow from './components/LifecycleFlow.vue'
 import NxNotFound from './components/NxNotFound.vue'
 import { flattenSidebar, samePath } from './nav'
@@ -87,6 +88,7 @@ onUnmounted(() => {
       <main id="main" class="nx-main">
         <NxHero v-if="isHome && !isNotFound" />
         <LifecycleFlow v-if="isHome && !isNotFound" />
+        <PortalCapabilities v-if="isHome && !isNotFound" />
         <NxNotFound v-if="isNotFound" />
         <div v-else class="nx-doc nx-page-enter" :key="page.relativePath">
           <Content />
