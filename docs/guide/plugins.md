@@ -182,6 +182,75 @@ GET /api/v1/plugins/instances/nexus.dynamic-values/routes/admin/datasets
 | 动态配置 + 发行 | 绑定的是该产品下的发行，以及已发布的数据集版本 |
 | 只读插件页 + 宿主页 | 只读 iframe 不能写；管理写入走宿主「动态配置」 |
 
+## 插件数据：导出、保留与恢复
+
+「已安装插件」页中，每行有「管理实例」按钮。打开后页面下方出现该实例的管理面板，其中「插件数据」区提供导出与恢复。这些操作仅部署管理员可用。
+
+面板说明原文：导出不包含 Native 授权、Provider 绑定或能力提升；恢复会重新校验签名与隔离条件。
+
+### 导出数据
+
+1. 在「已安装插件」中点击目标插件的「管理实例」，打开管理面板。
+2. 点击「导出数据」。对应 `POST /api/v1/plugins/instances/{plugin_id}/export`，带该实例的 `digest`。
+3. 浏览器下载 `<plugin-id>-<digest 前 12 位>-plugin-data.json`。页面提示「已导出插件数据，内容摘要 …」。
+4. 导出内容是一个 JSON 对象，包含格式标识、`plugin_id`、数据 schema、来源部署、插件的键值数据与文件。请按敏感数据保管。
+
+### 恢复保留的数据
+
+卸载插件时可以选择数据处理方式：
+
+- 「保留插件数据（推荐），重新安装后可恢复。」这是默认方式。
+- 「永久清除该插件的全部部署级数据，不可恢复。」选择后需要输入插件 ID 确认。
+
+卸载并保留数据后，重新安装同一插件，再打开「管理实例」面板，点击「恢复保留数据」。对应 `POST /plugins/instances/{plugin_id}/restore`，不带导出内容时使用保留的数据。
+
+### 从导出文件恢复
+
+1. 先确保插件已重新安装。插件未处于已安装状态时，恢复会被拒绝，提示需要先重新安装。
+2. 打开「管理实例」面板，在「从导出文件恢复」中选择 JSON 文件。
+3. 文件不是有效 JSON 时，页面提示「恢复文件不是有效 JSON」；内容不是 JSON 对象时，提示「恢复文件必须是插件导出 JSON 对象」。
+4. 成功后提示「插件数据已恢复」。
+
+### 恢复会被拒绝的情况
+
+| 情况 | 结果 |
+| --- | --- |
+| 插件未安装 | 拒绝，需先重新安装；恢复会重新检查签名与 Isolated 启动条件 |
+| 导出文件的 `plugin_id` 与已安装插件不一致 | 拒绝 |
+| 导出或保留数据来自其它部署 | 拒绝，`PLUGIN_RESTORE_SCOPE` |
+| 导出的数据 schema 与当前包的 schema 不兼容 | 拒绝，保留现有数据不变 |
+| 没有可恢复的保留数据 | `PLUGIN_DATA_NOT_RETAINED`；若数据已被永久清除则为 `PLUGIN_DATA_PURGED` |
+| 请求既没有导出内容，也没有可用的保留数据 | `PLUGIN_RESTORE_BAD_EXPORT` |
+
+组合：导出 + 重新安装 + 恢复，可用于升级前备份插件数据。恢复不会带回 Native 授权或 Provider 绑定，这些需要部署管理员另行处理。
+
+## 账户级配置
+
+「管理实例」面板中还有「账户级配置」：
+
+1. 在「插件配置 JSON」中编辑一个 JSON 对象。
+2. 点击「保存配置」。对应 `PUT /api/v1/plugins/instances/{plugin_id}/config`。
+3. 内容不是有效 JSON 时提示「配置必须是有效的 JSON 对象」；是数组、字符串或 null 时提示「配置必须是 JSON 对象，不能是数组、字符串或 null」。
+
+面板说明：Native、隔离、签名、网络、存储与能力字段由宿主拒绝，不能在配置中提权。尚未保存过配置时，面板提示当前没有已保存配置。
+
+## GitHub Topic 发现
+
+插件市场 `/plugins/marketplace` 的来源标签包含「GitHub」，并显示发现到的条目数。
+
+1. 在「GitHub 关键词」输入框中填写附加关键词，点击「搜索」。留空则列出该 Topic 下的仓库。对应 `GET /api/v1/plugins/discover/github?q=…`，仅部署管理员。
+2. 结果默认未审阅。发现结果不是安装许可：接口固定返回不可安装、不可执行、不能一键执行、不会自动更新。
+3. 发现条目如果带有仓库链接，卡片提供跳转到 GitHub 的链接；没有入库的发现条目不能打开包详情进行批准安装。
+4. GitHub 搜索失败或被限流时，页面提示「GitHub 发现暂不可用（已降级）。其余目录来源仍可浏览。」官方索引与已入库来源不受影响。
+
+要把 GitHub 上的插件投入使用，需要先取得插件包文件，再通过市场的本地上传「入库（不执行）」，然后在详情页由部署管理员审阅并批准安装。
+
+## Provider 绑定
+
+Provider 接口仅部署管理员可用：`GET /api/v1/plugins/providers`、`POST /plugins/providers/bind`、`POST /plugins/providers/auto-prefer-official`、`GET /plugins/providers/resolve?slot=…`。绑定请求体包含 `slot`、`plugin_id`、`digest`，可选 `intent` 与 `official_identity`。
+
+当前版本没有命名任何可绑定的 Provider 槽位（`NAMED_PROVIDER_SLOTS` 为空）。因此绑定请求会被拒绝并记录 `plugin.provider.bind.refused`，不会写入绑定。控制台目前也没有 Provider 绑定页面。因此当前版本没有可执行的 Provider 绑定步骤。
+
 ## 其它已落地的插件接口（管理向）
 
 | 方法 | 路径 | 说明 |

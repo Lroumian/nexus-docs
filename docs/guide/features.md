@@ -141,12 +141,21 @@ X-LRM-Environment: <environment-key-or-id>
 
 校验请求可传 `user`（客户 ID 或邮箱）做 user scope。
 
+### 进阶
+
+- **客户权限**：创建或更新客户时可传 `permissions`。权限必须在该客户角色允许的范围内，否则 403 `LRM_AUTH_FORBIDDEN`。角色 `user` 与 `read_only` 只能使用各自的权限集合；`admin`、`developer`、`sales_agent`、`support_agent` 不受这一层角色集合限制。除 `account_admin` 与 `operator` 外，操作者不能授予自己没有的权限。客户未显式传 `permissions` 时，使用账户设置 `default_user_permissions`。
+- **客户状态**：列表可按 `active`、`inactive`、`banned` 过滤。`ban` 会把状态置为 `disabled` 并记录禁用时间；`unban` 恢复。删除仍被许可证引用的客户时，结果同样是 `disabled`。
+- **客户与组**：`GET /customers/{id}/group` 读取所属组，`PATCH /customers/{id}/group` 调整。加入组时若组设置了 `max_users` 且已满，返回 409 `LRM_GROUP_LIMIT_EXCEEDED`。
+- **许可证的附加用户**：除许可证自身的 `customer_id` 外，还可以给许可证附加用户：`POST /licenses/{license_id}/users`，请求体 `{"customer_id": "…"}`；`GET /licenses/{license_id}/users` 列出；`DELETE /licenses/{license_id}/users` 解除，请求体是关系集合 `{"data": [{"type": "users", "id": "<客户 ID>"}]}`，一次 1–100 个。
+- **客户密码与第二因素**：`/users/{user_ref}/actions/update-password` 需要 `old_password` 与 `new_password`；`/users/{user_ref}/actions/reset-password` 需要 `password_reset_token` 与 `new_password`。新密码至少 6 个字符，且不超过 72 个 UTF-8 字节。客户第二因素见 `/users/{user_ref}/second-factors`。这些与管理员自己的登录安全是不同对象。
+
 ### 组合
 
 - 客户被禁用后，校验可给出 `deny_code=LRM_LIC_BANNED`（在决策路径中优先于部分状态码）。
 - 与 `require_user_scope` 组合：缺省或错误用户 → `LRM_SCOPE_USER_*`。
 - 客户 + 组：客户可带 `group_id`；组的 `max_users` 限制该组客户数。
 - 客户 + 导入导出：客户是可导出的资源之一，见 [管理台功能](/guide/console#导入-导出)。
+- 客户 + user scope：校验里的 `user` 必须是该许可证的 `customer_id` 对应客户，或通过 `/licenses/{id}/users` 附加的用户，并且客户环境与许可证环境兼容；否则 `LRM_SCOPE_USER_MISMATCH`。策略要求 user scope 却未传 `user` 时为 `LRM_SCOPE_USER_REQUIRED`。
 
 ---
 
@@ -263,10 +272,25 @@ POST /api/v1/licenses/{license_id}/migrate-machine
 
 详见 [激活与占用](/integration/activate)。
 
+### 进阶
+
+- **租约时长**：策略规则 `lease_ttl_seconds` 决定租约 TTL，未设置时默认 300 秒。租约 `expires_at` 还会被宽限截止等期限上限截断。客户端心跳间隔应明显短于 TTL。
+- **租约宽限**：心跳晚于 `expires_at` 时，若策略 `grace_period_seconds` 大于 0 且仍在租约宽限内，租约进入 `GRACE`，机器状态为 `HEARTBEAT_GRACE`，本次心跳仍可成功并把租约恢复为 `OPEN`。超过租约宽限则关闭租约并返回 `LRM_LEASE_EXPIRED`；已在 `GRACE` 的租约超过宽限返回 `LRM_LEASE_GRACE_EXPIRED`。
+- **许可证期限与心跳**：许可证处于未开始或已过期阶段时，心跳可以成功返回，但**不会**续出新的 TTL，也不会把租约拉回 `OPEN`。到期后的拒绝以许可证期限为准。
+- **幂等取租**：同一许可证、同一机器、同一进程键已有 `OPEN`/`GRACE` 租约时，再次取租返回已有租约，`idempotent=true`，不会多占一个并发名额。
+- **并发已满**：没有可用并发时取租返回 409 `LRM_LEASE_POOL_FULL`。策略 `machine_leasing_strategy=PER_USER` 时按机器所有者分别计数；默认 `PER_LICENSE` 按许可证计数。
+- **进程级租约**：策略规则 `process_leasing` 为 `{"enabled": true, "max_per_machine": N}` 时，同一机器可以按不同 `process_key` 持有多个租约，每台机器最多 N 个；超出返回 409 `LRM_LEASE_PROCESS_LIMIT`。未启用时 `process_key` 被忽略。
+- **凭证**：取租可用管理员、License Token 或客户端凭证。心跳与释放只接受管理员或**该租约机器的 Machine Token**；用 License Token 调用返回 403 `LRM_AUTH_SCOPE_DENIED`。
+- **资源上限**：策略设置了 CPU、内存或磁盘上限而请求超出时，返回 409 `LRM_ACT_RESOURCE_EXCEEDED`。机器已停用为 `LRM_ACT_DECOMMISSIONED`，被隔离为 `LRM_ACT_QUARANTINED`。
+- **查看租约**：管理员可用 `GET /api/v1/licenses/{license_id}/leases` 列出某许可证的租约。`POST /api/v1/leases/reclaim` 仅管理员，可带 `license_id` 只回收该许可证的过期租约。
+
 ### 组合
 
 - 租约过期且证仍有效 → `LRM_LEASE_EXPIRED`；证已到期 → 优先 `LRM_LIC_EXPIRED`。
 - 与进程心跳、`max_processes` 等资源上限可叠加。
+- 租约 + 校验：校验是只读的，不会取租或续租。浮动许可证校验时若没有持有租约，`strict` 策略下可为 `LRM_LEASE_NONE_HELD`。
+- 租约 + 签到：签到逾期时租约心跳会被拒绝，应先签到。
+- 租约 + 进程：租约限制并发占用，进程记录限制运行实例数，两者分别计数。
 
 ---
 
@@ -283,13 +307,94 @@ POST /api/v1/licenses/{license_id}/migrate-machine
 
 响应关键字段：`decision`、`allowed`、`deny_code`、`phase`、`evaluated_at`、`authority_ends_at`、`license`、`occupancy`、`entitlements`、`usage`、`overage`。
 
-### 怎么用 / 进阶 / 组合
+### 怎么用
 
-见 [校验与心跳](/integration/validate)。要点：
+1. 选择入口：
+   - 客户端只有许可证密钥：`POST /api/v1/licenses/validate-by-key`，请求体必填 `license_key`，可以不带 `Authorization`。
+   - 客户端已有 License Token、Machine Token，或管理端排查：`POST /api/v1/licenses/{license_id}/validate`，带适用凭证。
+2. 请求体按需要带上设备与 scope：
 
-- 校验**不**创建绑定、**不**续期、**不**签发令牌。
-- 首次接入推荐：`validate-by-key` → 仅当 `LRM_ACT_NOT_BOUND` 时激活 → 再校验确认 `held`。
-- 不要把超时/5xx/429 与明确 `deny_code` 混为一谈。
+```json
+{
+  "fingerprint": "device-stable-id",
+  "product": "11111111-1111-1111-1111-111111111111",
+  "entitlements": ["feature.export"],
+  "version": "1.4.0"
+}
+```
+
+3. 读取响应：先看 `decision` 与 `allowed`，拒绝时按 `deny_code` 分支；再看 `occupancy.status`（`unchecked` / `held` / `missing`）、`entitlements.granted` / `missing`、`phase`、`authority_ends_at`、`next_checkin_at`。
+4. 首次接入：校验 → 仅当 `deny_code=LRM_ACT_NOT_BOUND` 时调用激活 → 再校验，期望 `allowed=true` 且 `occupancy.status=held`。
+5. 运行中周期复验。超时、连接失败、5xx、429 是传输问题，不是业务拒绝；429 时遵守 `Retry-After`。
+
+校验**不**创建绑定、**不**续期、**不**签发令牌、**不**取租。
+
+### 进阶
+
+**请求字段**
+
+| 字段 | 说明 |
+| --- | --- |
+| `fingerprint` | 单个指纹，1–255 字符 |
+| `fingerprints` | 多个指纹，最多 100 个，配合指纹匹配策略 |
+| `machine_id` / `machine` | 机器 UUID |
+| `product` / `policy` | 产品或策略 UUID，用于 scope 核对 |
+| `environment` | 环境 key 或 UUID |
+| `user` | 客户 ID 或邮箱 |
+| `components` | 组件指纹，最多 100 个 |
+| `checksum` / `version` | 与该产品已发布、已上传的制品摘要或版本比对 |
+| `entitlements` | 要检查的权益码，最多 50 个，区分大小写 |
+| `jti` | 离线证书标识；命中吊销记录时 `LRM_CERT_REVOKED` |
+| `usage` | 可选用量上下文 |
+| `report` | 可选运行报告（服务器、系统、网卡、公网 IP、运行时信息），上限 32 KiB，不参与放行判断 |
+
+**scope 开关**
+
+策略 `rules` 中的 `require_environment_scope`、`require_product_scope`、`require_policy_scope`、`require_user_scope`、`require_machine_scope`、`require_fingerprint_scope`、`require_component_scope`、`require_checksum_scope`、`require_version_scope` 决定某个输入是否必填。缺少必填输入时返回对应的 `LRM_SCOPE_*_REQUIRED`；传入但不匹配时返回 `LRM_SCOPE_*_MISMATCH`。即使开关未打开，只要请求带了该输入，也会核对。
+
+**多指纹与组件匹配**
+
+传入多个指纹或组件时，策略规则 `machine_matching_strategy`（指纹）与 `component_matching_strategy`（组件）决定需要匹配多少个：
+
+| 策略 | 需要匹配的数量 |
+| --- | --- |
+| `MATCH_ANY`（默认） | 至少 1 个 |
+| `MATCH_TWO` | 至少 2 个 |
+| `MATCH_MOST` | 至少一半（向上取整） |
+| `MATCH_ALL` | 全部 |
+
+只传一个值时始终要求这一个匹配。组件 scope 通常与指纹一起使用，用来识别同一台机器。
+
+**版本与校验和 scope**
+
+`checksum` 与制品 `digest` 比对，`version` 与制品版本比对。只匹配该产品下发行状态为 `PUBLISHED`、制品状态为 `UPLOADED` 的制品；产品 `distribution_strategy=CLOSED` 时不会匹配。发行落在许可证过期窗口之外，或不满足发行的权益约束时，也不算匹配，结果为 `LRM_SCOPE_CHECKSUM_MISMATCH` / `LRM_SCOPE_VERSION_MISMATCH`。
+
+**快速校验**
+
+`GET /api/v1/licenses/{license_id}/validate` 不带请求体，无法传指纹或 scope。产品集成请使用 POST。
+
+**期限与决策**
+
+- 宽限期内且没有其它拒绝原因时 `decision=grace`，`allowed=true`。
+- 到期且宽限已尽时，当前实现返回 `decision=deny`、`deny_code=LRM_LIC_EXPIRED`，包括策略保存了 `MAINTAIN_ACCESS` / `ALLOW_ACCESS` 的情况。见 [策略](#_3-策略-policy) 的进阶说明。
+- 签到逾期返回 `LRM_LIC_CHECKIN_REQUIRED`；许可证所属客户为 `disabled` 时返回 `LRM_LIC_BANNED`。
+
+### 组合
+
+| 组合 | 说明 |
+| --- | --- |
+| 校验 + 激活 | `LRM_ACT_NOT_BOUND` 是引导激活的信号；激活后再次校验确认 `held` |
+| 校验 + 指纹 scope | 其它设备占用且启用指纹 scope 时为 `LRM_SCOPE_FINGERPRINT_MISMATCH`，不要当作未绑定去激活 |
+| 校验 + 权益 | 请求的权益码不在许可证有效权益中 → `LRM_DEC_ENTITLEMENT_MISSING`；显式空数组 → `LRM_SCOPE_ENTITLEMENT_EMPTY` |
+| 校验 + 客户 | `user` scope 与客户禁用，见 [客户](#_4-客户-customer) |
+| 校验 + 签到 | 逾期先 `check-in`，再重试校验 |
+| 校验 + 心跳 | 要求心跳但未开始 → `LRM_ACT_HEARTBEAT_NOT_STARTED`；心跳超时 → `LRM_ACT_HEARTBEAT_DEAD` |
+| 校验 + 用量 | 硬用量超限 → `LRM_DEC_USAGE_EXCEEDED` |
+| 校验 + 发行 | `version` / `checksum` 只匹配已发布制品；升级检查是另一条路径 |
+| 校验 + 离线证 | 联网后复验；携带 `jti` 可检查单张离线证是否被吊销 |
+| 校验 + 请求日志 | 管理台请求日志可按 `license_id`、`decision` 过滤，用于排查 |
+
+更多对接细节见 [校验与心跳](/integration/validate)。
 
 ---
 
@@ -353,6 +458,16 @@ Worker 负责心跳清理等后台任务，见 [Worker](/config/workers)。
 3. 挂到策略：`POST /api/v1/policies/{policy_id}/entitlements`；挂到许可证：`POST /api/v1/licenses/{license_id}/entitlements`。也可以读取或解除：`GET` / `DELETE` 对应路径。
 4. 客户端校验时在请求体 `entitlements` 中列出要检查的权益码，最多 50 个，区分大小写。
 
+### 进阶
+
+- **有效权益怎么合并**：许可证的有效权益 = 其策略挂载的权益 + 许可证单独挂载的权益，只计算状态为 `ACTIVE` 的权益，按 `code` 去重。权益是按当前挂载关系读取的，不是签发时冻结的快照，因此给策略增删权益会影响使用该策略的已有许可证。
+- **策略状态**：策略为 `ARCHIVED` 时不能再挂载权益（409 `LRM_POL_IMMUTABLE`）。
+- **产品一致**：权益必须与策略或许可证属于同一产品，否则 409 `LRM_ENT_PRODUCT_MISMATCH`；非 `ACTIVE` 的权益不能挂载，409 `LRM_ENT_NOT_ACTIVE`。
+- **锁定标记**：`GET /licenses/{license_id}/entitlements` 返回的每一项带 `locked`。当该权益同时也挂在许可证的策略上时 `locked=true`，表示它来自策略。
+- **退役与删除**：`retire` 后权益不再计入有效权益，挂载关系不会自动恢复为可用。`DELETE /entitlements/{id}` 是硬删除，会同时解除它在策略、许可证和发行约束上的关联。需要保留记录时优先退役。
+- **列表**：`GET /entitlements` 可按 `product_id`、`code`、`name`、`status`、`q` 过滤，响应头 `X-Total-Count` 给出总数。
+- **客户端判断**：客户端只根据校验响应的 `allowed` 与 `entitlements.missing` 决定是否开放功能，不要在本地缓存一份“永久权益”。
+
 ### 组合
 
 - 缺少所需权益 → `deny_code=LRM_DEC_ENTITLEMENT_MISSING`。
@@ -376,7 +491,23 @@ Worker 负责心跳清理等后台任务，见 [Worker](/config/workers)。
 
 详见 [离线检验](/integration/offline)。
 
-与在线校验组合：离线窗内信任本地证；联网后应复验并同步吊销。`scheme=ED25519_SIGN` 作用于密钥/离线签名材料，不给在线 validate JSON 自动加签名字段。
+### 进阶
+
+- **TTL 如何确定**：请求的 `ttl_seconds` 最大 604800（7 天）。实际有效期取以下各项的最小值：请求 TTL、策略 `max_offline_ttl_seconds`、许可证剩余权威期限、到下一次签到截止的剩余时间。试用许可证按试用截止计算剩余期限。剩余期限已经用完时返回 `LRM_LIC_EXPIRED`。
+- **幂等签发**：带同一个 `idempotency_key` 重试时返回原证书，`idempotent_replay=true`。同一键但请求内容不同返回 `LRM_CERT_IDEMPOTENCY_CONFLICT`；原证书已过期时重放返回 `LRM_CERT_EXPIRED`；原证书或其许可证已被吊销时重放返回 `LRM_CERT_REVOKED`。
+- **内容来源**：默认由服务端按许可证与策略填充 `entitlements` 与 `machine_constraints`（模式、有效席位、有效并发）。`allow_override=true` 只对 `account_admin` 生效并写入审计，其它管理员为 403 `LRM_CERT_OVERRIDE_DENIED`。产品客户端必须保持 `false`。
+- **签名许可证文件**：`POST /api/v1/licenses/{license_id}/check-out`（别名 `/actions/check-out`）签出签名的许可证文件，默认 TTL 30 天，可用管理员、License Token 或受限凭证。它与离线证书、机器文件是三种不同的签名产物，客户端要按各自格式验签。
+- **吊销列表增量同步**：`GET /api/v1/revocations?since_version=<版本>` 返回 `crl_version` 大于该值的条目，`limit` 默认 100、最大 500；有后续页时用响应中的 `next_cursor` 作为 `cursor` 继续。`GET /api/v1/revocations/status?license_id=…&jti=…` 查询单张许可证或离线证的吊销状态。
+
+### 组合
+
+| 组合 | 说明 |
+| --- | --- |
+| 离线证 + 在线校验 | 离线窗内信任本地证；联网后应复验并同步吊销 |
+| 离线证 + 签到 | 签到截止会截断离线证 TTL，避免离线证跨过下一次必须签到的时间 |
+| 离线证 + 签名密钥轮换 | 证书带 `kid`；轮换后保留旧 `kid` 的公钥直到对应证书过期 |
+| 离线证 + 权益 | 证书内的权益是签发时的快照；之后调整权益不会改写已签发的证书 |
+| `scheme=ED25519_SIGN` | 作用于密钥/离线签名材料，不给在线 validate JSON 自动加签名字段 |
 
 ---
 
@@ -392,6 +523,31 @@ Worker 负责心跳清理等后台任务，见 [Worker](/config/workers)。
 ### 客户端升级检查
 
 `GET /api/v1/releases/actions/upgrade`，查询参数 `product`、`platform`、`filetype`、`version`，可选 `channel`（默认 `stable`）、`constraint`。有升级时 **303**（`Location` + JSON 含 `current`/`next`/制品）；无升级 **204**。详见 [发行与升级](/integration/releases) 与 [设备、组件、进程与分发](/guide/distribution#软件包、制品与发行)。
+
+### 进阶
+
+- **发行权益约束**：`POST /api/v1/releases/{release_ref}/constraints`，请求体 `{"entitlement_id": "…"}`，给发行附加权益约束；也可按产品和版本使用 `/products/{product_id}/releases/{version}/constraints`。`GET` 列出约束，`DELETE …/constraints/{entitlement_id}` 解除一个，`DELETE …/constraints` 清空。许可证必须拥有该发行要求的**全部**约束权益，才能在升级检查、下载和校验的版本/校验和 scope 中使用这个发行。
+- **渠道与标签**：发行的 `channel` 默认 `stable`。升级检查的 `channel` 按累积范围匹配：`stable` 只看 `stable`；`rc` 看 `stable`、`rc`；`beta` 看 `stable`、`rc`、`beta`；`alpha` 看 `stable`、`rc`、`beta`、`alpha`；`dev` 只看 `dev`。其它渠道名匹配不到任何发行。`tag` 是可选标签。
+- **回溯发布时间**：创建发行时可给 `backdated`，必须是过去的时间，否则 422 `LRM_RELEASE_BACKDATED_INVALID`。过期窗口按发行时间判断时会用到它。
+- **版本约束参数**：升级检查的 `constraint` 是悲观版本约束，可写作 `1`、`1.2`、`1.2.3`，前面也可以带 `~>`、`^`、`=` 等符号，符号本身不改变判断。规则如下：
+  - 候选版本必须与约束同一主版本，因此不会跨主版本升级。
+  - `constraint=1`：主版本为 1 的更高版本都可以。
+  - `constraint=1.2`：主版本为 1 且次版本不低于 2 的更高版本。
+  - `constraint=1.2.3`：主版本为 1、次版本等于 2、修订号不低于 3 的更高版本。
+  - 格式无法解析时返回 400 `LRM_UPGRADE_CONSTRAINT_INVALID`。
+  - `GET /releases/actions/upgrade`、`GET /releases/{release_ref}/actions/upgrade` 与 Tauri 更新源 `GET /engines/tauri/{package}` 使用同一套规则。无论是否传 `constraint`，候选版本都必须高于客户端当前版本。
+- **下载票据**：`POST /api/v1/artifacts/{artifact_id}/actions/issue-download-ticket` 签发下载票据，默认且最长 1 小时，需要 `release.download` 权限。
+- **状态**：草稿发行下的制品对没有目录管理权限的调用方表现为 404。下架（`yank`）后发行与其制品不再作为可分发版本。
+
+### 组合
+
+| 组合 | 说明 |
+| --- | --- |
+| 发行 + 权益 | 用发行约束把某个版本限定给拥有指定权益的许可证 |
+| 发行 + 许可证权限 | 升级检查与下载分别需要 `release.upgrade`、`release.download` |
+| 发行 + 校验 | 校验的 `version` / `checksum` 只匹配已发布且满足约束的制品 |
+| 发行 + 产品分发策略 | `OPEN` 产品允许匿名升级探测；`LICENSED` / `CLOSED` 需要凭证 |
+| 发行 + Webhook | 发布与下架产生 `release.published` / `release.yanked` 事件 |
 
 与授权验证分离：即使升级未配置制品，激活/校验仍可独立联调。
 
@@ -419,26 +575,303 @@ Worker 负责心跳清理等后台任务，见 [Worker](/config/workers)。
 
 ## 14. 推荐组合剧本
 
-### A. 节点锁定桌面/面板（在线）
+每个剧本按「配置 → 调用顺序 → 预期成功 → 失败分支」展开。示例中的 ID 与指纹都是占位符。所有业务拒绝都以响应里的 `decision` / `deny_code` 或 HTTP 错误码为准。
 
-1. 管理面：环境 → 产品 → `NODE_LOCKED` 策略（按需 `strict`、指纹 scope、`authentication_strategy`）→ 签发许可证并配置权限。
-2. 客户端：安全保存 license key 或 LT。
-3. `validate-by-key(product, fingerprint)`。
-4. 仅 `LRM_ACT_NOT_BOUND` → `POST …/machines` → 再校验至 `held`。
-5. 周期复验；处理过期、吊销、指纹不匹配、网络失败分支。
+### A. 节点锁定桌面或面板（在线）
 
-### B. 浮动渲染节点
+**配置**
 
-策略 `FLOATING` → 取租 → 心跳 `seq` → 退出释放；校验只读确认占用。
+1. 选择环境，或使用 `default`。
+2. 创建产品，记下产品 UUID。
+3. 创建 `NODE_LOCKED` 策略：设置 `max_seats`；按需要打开 `strict` 与 `rules.require_fingerprint_scope`；客户端若要用 `Authorization: License …`，把 `authentication_strategy` 设为 `LICENSE` 或 `MIXED`。
+4. 发布策略。未发布的策略不能签发，返回 `LRM_POL_NOT_PUBLISHED`。
+5. 创建许可证草稿，绑定 `product_id`、`policy_id`，可选 `customer_id`；确认客户端权限至少包含 `license.validate`、`machine.create`、`machine.read`。
+6. 签发许可证，把完整许可证密钥或 License Token 交给客户端安全保存。
+
+**调用顺序**
+
+1. `POST /api/v1/licenses/validate-by-key`，请求体含 `license_key`、`product`、`fingerprint`。
+2. 若返回 `deny_code=LRM_ACT_NOT_BOUND`：`POST /api/v1/licenses/{license_id}/machines`，请求体含同一 `fingerprint`。成功 `201`，保存 `machine_id`，若返回 `machine_token` 则只保存这一次。
+3. 再次校验。
+4. 运行期间周期复验；若策略要求机器心跳，按间隔调用 `POST /api/v1/machines/{machine_id}/ping-heartbeat`。
+5. 退出登录或卸载时，如需释放席位：`DELETE /api/v1/licenses/{license_id}/machines/{machine_id}`，使用 Machine Token。
+
+**预期成功**
+
+- 激活后校验：`decision=allow`（宽限期为 `grace`），`allowed=true`，`occupancy.status=held`。
+- 同一指纹重复激活是幂等的，不会重复占席位。
+
+**失败分支**
+
+| 现象 | 处理 |
+| --- | --- |
+| `LRM_SCOPE_PRODUCT_MISMATCH` | 客户端配置的产品 ID 不对，修正配置，不要激活 |
+| `LRM_SCOPE_FINGERPRINT_MISMATCH` | 许可证已被其它设备占用；走剧本 D 换机，不要反复激活 |
+| 激活返回 409 `LRM_SEAT_EXHAUSTED` | 席位已满；由用户在旧设备解绑，或管理员处理 |
+| `LRM_LIC_CHECKIN_REQUIRED` | 先 `POST /licenses/{id}/check-in`，再校验 |
+| `LRM_ACT_HEARTBEAT_NOT_STARTED` / `LRM_ACT_HEARTBEAT_DEAD` | 发送机器心跳后重试 |
+| `LRM_LIC_EXPIRED` | 到期且宽限已尽；引导续期，心跳不能恢复 |
+| `LRM_LIC_REVOKED` / `LRM_LIC_BANNED` | 已吊销或客户被禁用；停止使用并提示联系管理员 |
+| `LRM_ACT_QUARANTINED` | 机器被隔离；需管理员 `clear-quarantine` |
+| 超时、5xx、429 | 传输失败，不等于拒绝；退避重试，429 遵守 `Retry-After` |
+
+### B. 浮动并发节点
+
+**配置**
+
+1. 创建 `FLOATING` 策略，`max_concurrent` 至少为 1。
+2. 按需要设置 `rules.lease_ttl_seconds`（默认 300 秒）、`grace_period_seconds`、`machine_leasing_strategy`（`PER_LICENSE` 或 `PER_USER`）。
+3. 同一机器要运行多个进程并分别占租约时，设置 `rules.process_leasing={"enabled": true, "max_per_machine": N}`。
+4. 发布策略并签发许可证。
+
+**调用顺序**
+
+1. `POST /api/v1/licenses/{license_id}/leases`，请求体含 `fingerprint`；启用进程级租约时带 `process_key`。
+2. 保存 `lease_id`、`seq`、`expires_at` 和一次性 `machine_token`。
+3. 在 `expires_at` 之前用 Machine Token 调用 `POST /api/v1/leases/{lease_id}/heartbeat`，`seq` 每次递增。
+4. 可选：用校验只读确认许可证状态；校验不会续租。
+5. 退出时用 Machine Token 调用 `DELETE /api/v1/leases/{lease_id}`。
+
+**预期成功**
+
+- 取租成功，`leases_open` 不超过 `effective_max_concurrent`（允许软超额时以响应为准）。
+- 心跳成功后 `expires_at` 顺延，`seq` 更新为请求值。
+- 释放成功后并发名额归还；重复释放幂等成功。
+
+**失败分支**
+
+| 现象 | 处理 |
+| --- | --- |
+| 409 `LRM_LEASE_POOL_FULL` | 并发已满；等待其它节点释放，或稍后重试 |
+| 409 `LRM_LEASE_PROCESS_LIMIT` | 该机器的进程租约已满 |
+| 409 `LRM_LEASE_MODE_DENIED` | 对节点锁定许可证调用了租约接口，或反过来 |
+| 心跳 409 `LRM_LEASE_SEQ_STALE` | `seq` 没有递增；改用服务端当前值加一，不要刷新本地到期时间 |
+| 409 `LRM_LEASE_OWNER_MISMATCH` | 心跳里的指纹与租约机器不一致 |
+| 409 `LRM_LEASE_EXPIRED` / `LRM_LEASE_GRACE_EXPIRED` | 租约已失效；重新取租 |
+| 403 `LRM_AUTH_SCOPE_DENIED` | 用 License Token 调用了心跳或释放；改用 Machine Token |
+| 409 `LRM_ACT_RESOURCE_EXCEEDED` | 上报的 CPU、内存或磁盘超出策略上限 |
 
 ### C. 可离线现场设备
 
-在线激活/校验通过后签发离线证 → 本地验签 → 周期性联网复验 + CRL。
+**配置**
+
+1. 节点锁定策略，按需要设置 `max_offline_ttl_seconds`（默认且最大 7 天）。
+2. 若启用签到，设置 `rules.checkin_interval_seconds`；离线证 TTL 不会越过下一次签到截止。
+3. 客户端内置或预先获取签名公钥，并按 `kid` 保存。
+
+**调用顺序**
+
+1. 在线完成剧本 A 的激活与校验。
+2. `POST /api/v1/licenses/{license_id}/offline-certificates`，带 `ttl_seconds` 与 `idempotency_key`，`allow_override=false`。
+3. 保存 `certificate`。
+4. 离线时本地验签：字段 → `kid` 公钥 → Ed25519 签名 → `iat`/`exp` → 单调时钟锚 → 吊销缓存 → 权益与机器约束。
+5. 恢复联网后：重新在线校验，并用 `GET /api/v1/revocations?since_version=…` 增量同步吊销列表；证书到期前重新签发。
+
+**预期成功**
+
+- 签发成功，证书 `exp - iat` 不超过请求 TTL、策略上限与剩余期限。
+- 同一 `idempotency_key` 重试得到同一证书，`idempotent_replay=true`。
+- 本地验签通过，且证书未过期、未被吊销。
+
+**失败分支**
+
+| 现象 | 处理 |
+| --- | --- |
+| 409 `LRM_LIC_EXPIRED` | 许可证没有可用于签发离线证的剩余期限 |
+| `LRM_CERT_IDEMPOTENCY_CONFLICT` | 同一幂等键对应了不同请求；换新键 |
+| 本地 `LRM_CERT_WRONG_KEY` | 没有该 `kid` 的公钥；联网获取 `GET /signing-keys/{kid}/public` |
+| 本地 `LRM_CERT_VERIFY_FAILED` | 证书被篡改或序列化方式不一致 |
+| 本地 `LRM_CERT_EXPIRED` | 离线证到期；联网重新签发 |
+| 本地 `LRM_CERT_CLOCK_ROLLBACK` | 设备时钟回拨；要求联网校时 |
+| 本地 `LRM_CRL_FETCH_FAILED` | `crl_mode=online` 下未能取得吊销列表；不能当作未吊销 |
+| 本地 `LRM_CERT_REVOKED` | 证书或许可证已吊销；停止使用 |
 
 ### D. 换机
 
-单设备且 `max_transfers=0`：管理员在控制台解绑或代为 migrate。  
-允许换机：客户端走 `migrate-machine` + 幂等键，禁止 unbind+activate。
+**配置**
+
+- 策略 `max_transfers`、`transfer_window_days`、`transfers_unlimited` 决定客户端能否自行换机。`max_transfers=0` 且未设置无限换机时，客户端换机被拒绝。
+
+**调用顺序（允许客户端换机）**
+
+1. 在新设备上校验，得到 `LRM_SCOPE_FINGERPRINT_MISMATCH` 或激活时 409 `LRM_SEAT_EXHAUSTED`。
+2. `POST /api/v1/licenses/{license_id}/migrate-machine`，请求体含 `from_machine_id`、`to_fingerprint`、`idempotency_key`。可用管理员、本证 License Token 或**旧机器**的 Machine Token。
+3. 在新设备上校验，期望 `occupancy.status=held`。
+
+**调用顺序（不允许客户端换机）**
+
+1. 管理员在控制台解绑旧设备，或由管理员调用迁移。
+2. 新设备重新走剧本 A 的激活。
+
+不要「先解绑再激活」来代替迁移：这会分别计入解绑与激活，且在席位窗口内可能失败。
+
+**预期成功**
+
+- 迁移成功后，新指纹占用席位，旧绑定释放。
+- 使用相同 `idempotency_key` 和相同请求重试，得到同一结果。
+
+**失败分支**
+
+| 现象 | 处理 |
+| --- | --- |
+| `LRM_ACT_TRANSFER_LIMIT` | 换机次数或窗口已用完；由管理员处理 |
+| `LRM_IDEM_PAYLOAD_MISMATCH` | 同一幂等键用于了不同请求；换新键 |
+| `LRM_IDEM_IN_FLIGHT` | 同一请求仍在处理；稍后用同一键重试 |
+| `LRM_ACT_NOT_BOUND` | `from_machine_id` 当前没有有效绑定 |
+| `LRM_MACH_NOT_FOUND` | 旧机器 ID 错误或不属于该许可证 |
+| `LRM_ACT_QUARANTINED` / `LRM_ACT_DECOMMISSIONED` | 机器被隔离或停用，先由管理员处理 |
+
+### E. 按权益区分功能版本
+
+**配置**
+
+1. 在产品下创建权益，例如 `code=feature.export`，得到 `DRAFT`。
+2. `POST /entitlements/{id}/enable`，变为 `ACTIVE`。
+3. 基础版策略不挂该权益；专业版策略 `POST /policies/{policy_id}/entitlements` 挂上它。
+4. 个别客户需要额外功能时，对单张许可证 `POST /licenses/{license_id}/entitlements`。
+
+**调用顺序**
+
+1. 客户端启动某功能前调用校验，请求体 `entitlements: ["feature.export"]`。
+2. 按 `allowed` 与 `entitlements.missing` 决定是否开放该功能。
+
+**预期成功**
+
+- 专业版或单独授予的许可证：`allowed=true`，`entitlements.granted` 含 `feature.export`，`missing` 为空。
+
+**失败分支**
+
+| 现象 | 处理 |
+| --- | --- |
+| `LRM_DEC_ENTITLEMENT_MISSING` | 许可证没有该权益；提示升级版本或联系管理员 |
+| `LRM_SCOPE_ENTITLEMENT_EMPTY` | 客户端显式传了空数组；改为不传或传实际要检查的码 |
+| 挂载时 409 `LRM_ENT_NOT_ACTIVE` | 权益仍是 `DRAFT` 或已 `RETIRED`；先启用 |
+| 挂载时 409 `LRM_ENT_PRODUCT_MISMATCH` | 权益属于其它产品 |
+
+之后从策略移除权益，使用该策略的已有许可证也会失去这项有效权益；已签发的离线证仍保留签发时的权益快照。
+
+### F. 密钥池批量发放
+
+**配置**
+
+1. 准备已发布的策略与产品。
+2. `POST /api/v1/key-pools`，`size` 为 1–1000。
+3. 创建响应中的明文 `keys` 只出现一次，立即离线保存。
+
+**调用顺序**
+
+1. 需要发放时 `POST /api/v1/key-pools/{pool_id}/claim`，可选 `customer_id`。
+2. 领取成功会签发一张新许可证，返回密钥与许可证。
+3. 把该许可证密钥交给客户，客户端按剧本 A 或 B 使用。
+
+**预期成功**
+
+- 每次领取得到一张新许可证，池的已领取数加一。
+
+**失败分支**
+
+| 现象 | 处理 |
+| --- | --- |
+| 池已耗尽（`consumed >= total` 或状态 `exhausted`） | 不能再领取；创建新池 |
+| 许可证所属组达到 `max_licenses` | 409 `LRM_GROUP_LIMIT_EXCEEDED`；调整组或上限 |
+
+### G. 定期签到
+
+**配置**
+
+- 策略 `rules.checkin_interval_seconds` 设置签到间隔。已签发许可证使用签发时的快照。
+
+**调用顺序**
+
+1. 客户端周期校验，读取 `next_checkin_at`。
+2. 到达签到时间或收到 `LRM_LIC_CHECKIN_REQUIRED` 时，调用请求体为空的 `POST /api/v1/licenses/{license_id}/check-in`。
+3. 签到成功后重新校验。
+
+**预期成功**
+
+- 签到响应 `checked_in=true`，返回新的 `last_checkin_at` 与 `next_checkin_at`。
+
+**失败分支**
+
+| 现象 | 处理 |
+| --- | --- |
+| 未启用签到 | 可能仍返回 200，但 `checked_in=false` |
+| 许可证为 `DRAFT`、`SUSPENDED`、`REVOKED`、`RETIRED`、`EXPIRED` | 不能签到；先处理许可证状态 |
+| 续期后仍提示签到 | 续期不重置 `next_checkin_at`；仍需签到 |
+
+### H. 按权益限制可升级版本
+
+**配置**
+
+1. 创建并启用更新权益，例如 `feature.updates`，挂到允许更新的策略或许可证。
+2. 创建发行、上传制品并发布。
+3. `POST /api/v1/releases/{release_ref}/constraints`，请求体 `{"entitlement_id": "<更新权益 ID>"}`。
+4. 客户端凭证需要 `release.upgrade` 与 `release.download`。
+
+**调用顺序**
+
+1. `GET /api/v1/releases/actions/upgrade?product=…&platform=…&filetype=…&version=…&channel=stable`。
+2. 收到 303 后按 `Location` 下载，并核对摘要。
+
+**预期成功**
+
+- 拥有全部约束权益的许可证：有更高版本时返回 303。
+
+**失败分支**
+
+| 现象 | 处理 |
+| --- | --- |
+| 204 | 没有更高版本，或缺少权限、权益，或匿名访问非 `OPEN` 产品；不能据此断定已是最新版 |
+| 下载 403 `LRM_RELEASE_ENTITLEMENTS_MISSING` | 许可证缺少发行要求的权益 |
+| 400 `LRM_UPGRADE_VERSION_INVALID` / `LRM_UPGRADE_CONSTRAINT_INVALID` | 版本或 `constraint` 格式不对 |
+
+### I. 测试环境与正式环境隔离
+
+**配置**
+
+1. `POST /api/v1/environments` 创建测试环境，例如 `key=staging`。
+2. 在测试环境中创建产品、策略并签发测试许可证。
+
+**调用顺序**
+
+1. 管理请求带 `X-LRM-Environment: staging`。
+2. 策略要求环境 scope 时，客户端校验请求体带 `environment`。
+
+**预期成功**
+
+- 测试环境中的列表只显示该环境可见的资源，正式环境不受联调数据影响。
+
+**失败分支**
+
+| 现象 | 处理 |
+| --- | --- |
+| `LRM_SCOPE_ENVIRONMENT_REQUIRED` | 策略要求环境但请求未传 |
+| `LRM_SCOPE_ENVIRONMENT_MISMATCH` | 传入环境与许可证所属环境不一致 |
+| 跨环境读取表现为 404 | 确认环境头或令牌的环境范围 |
+
+### J. 客户停用与恢复
+
+**配置**
+
+- 许可证绑定 `customer_id`，或通过 `/licenses/{id}/users` 附加用户。
+
+**调用顺序**
+
+1. 需要停止某客户的授权时 `POST /api/v1/customers/{customer_id}/ban`。
+2. 客户端下一次校验。
+3. 恢复时 `POST /api/v1/customers/{customer_id}/unban`，客户端再次校验。
+
+**预期成功**
+
+- 禁用后，该客户名下许可证的校验返回 `LRM_LIC_BANNED`。
+- 解除禁用后，若没有其它拒绝原因，校验恢复为允许。
+
+**失败分支**
+
+| 现象 | 处理 |
+| --- | --- |
+| 删除客户返回 200 且状态为 `disabled` | 客户仍被许可证引用，只是被软禁用；其许可证校验同样会得到 `LRM_LIC_BANNED` |
+| 删除客户返回 204 | 没有许可证引用，已硬删除 |
 
 ---
 

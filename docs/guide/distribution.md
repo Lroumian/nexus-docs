@@ -187,6 +187,29 @@ POST /api/v1/artifacts/{artifact_id}/actions/issue-download-ticket
 | `oci` | `/v2/…`（容器镜像 registry 协议） |
 | `raw` | 按产品、发行与制品路径直接下载 |
 
+### 进阶：包管理器客户端配置
+
+所有引擎读取接口都要求认证，不支持匿名访问。可用的凭证：
+
+- `Authorization: Bearer <管理员令牌、API Token 或客户端令牌>`。
+- HTTP Basic，用户名为 `license`、密码为许可证密钥。只有该许可证的策略认证方式为 `LICENSE` 或 `MIXED` 时才接受。
+- HTTP Basic，用户名为 `token`、密码为令牌。
+- `Authorization: License <许可证密钥>`。
+- 许可证会话。
+
+配置示例（`<主机>` 为部署地址，凭证按上面选择）：
+
+| 工具 | 配置 |
+| --- | --- |
+| pip | 索引为 `https://<主机>/api/v1/engines/pypi/simple/`。包页面中的文件链接指向制品下载地址。可以把 Basic 凭证写进索引 URL 的用户名和密码部分，例如用户名 `license`。 |
+| Tauri 更新器 | 更新地址为 `https://<主机>/api/v1/engines/tauri/<软件包>?platform=<平台>&arch=<架构>&version=<当前版本>`，可选 `channel`、`constraint`。有更新时返回 `url`、`signature`、`version`、`pub_date`、`notes`；没有更新时返回 204。`constraint` 的规则与升级检查相同。 |
+| npm | registry 为 `https://<主机>/api/v1/engines/npm/`。包元数据中的 `dist.tarball` 指向制品下载地址。`/engines/npm/-/npm/…` 下的请求返回 410，不提供发布等写操作。 |
+| RubyGems | source 为 `https://<主机>/api/v1/engines/rubygems/`，提供 `specs.4.8.gz` 等索引和 gem 下载。 |
+| OCI | registry 协议在 `/v2/…`，也可通过 `/api/v1/engines/oci/…` 访问，提供 manifest、blob 与 tags 列表。`GET /v2/` 本身不要求凭证；读取 manifest 与 blob 需要上面的凭证。 |
+| raw | `GET /api/v1/engines/raw/<产品>/<发行>/<制品>` 直接下载；也可以在产品和发行之间加 `/@<软件包>` 限定软件包。 |
+
+凭证的具体格式见 [认证](/api/authentication)。下载仍受发行状态、权益约束、过期窗口和 `release.download` 权限约束。
+
 `/platforms`、`/arches`、`/channels` 是只读目录：发行制品关联了平台、架构或渠道之后，对应目录会自动收录条目。
 
 ### 组合
@@ -269,9 +292,11 @@ POST /api/v1/search
 
 ## 账号找回与密码
 
-- `POST /api/v1/recover`：请求体 `meta.type=account` 与 `meta.email`。始终返回 204。只有配置了邮件服务且邮箱存在时才会发送找回邮件，因此不能用响应判断邮箱是否注册。
-- `POST /api/v1/passwords`：发起密码重置。
+- `POST /api/v1/recover`：请求体 `meta.type=account` 与 `meta.email`。始终返回 204。只有配置了邮件服务，且邮箱对应至少一个状态为 active 的管理员（账户也须为 active）时才会发送找回邮件，因此不能用响应判断邮箱是否注册。
+- `POST /api/v1/passwords`：发起密码重置，请求体含 `email`，可选 `account_slug` 与 `deliver`（默认 `true`）。`deliver=true` 且未配置邮件服务时返回 503 `LRM_EMAIL_NOT_CONFIGURED`。邮件已配置时，无论邮箱是否存在都返回 204；只有邮箱能唯一对应一个客户或管理员时才生成重置令牌并发送邮件。邮件中的链接指向门户的 `/reset-password` 页面。`deliver=false` 时不检查邮件配置，也不发送邮件。
 - 客户密码：`/users/{user_ref}/actions/update-password`、`/users/{user_ref}/actions/reset-password`（`/customers/…` 为别名）。
 - 管理员修改自己的密码：`POST /api/v1/me/password`。
 
-组合：找回与重置依赖邮件配置；未配置邮件时接口仍返回成功状态，但不会发出邮件。运维应在部署时确认邮件服务。
+找回邮件只列出该邮箱对应的、状态为 active 的账户名称和门户登录地址，不包含重置链接。它只统计状态为 active 的管理员。
+
+组合：账号找回在未配置邮件时仍返回 204，只是不发邮件；密码重置在要求发送邮件但未配置邮件服务时返回 503。两者行为不同。运维应在部署时确认邮件服务。

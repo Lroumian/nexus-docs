@@ -17,7 +17,7 @@ GET /api/v1/releases/actions/upgrade?product=<产品ID或引用>&platform=<平�
 | `filetype` | 是 | 文件类型/扩展名（服务端会规范化，可带或不带点） |
 | `version` | 是 | 客户端当前 semver；无法解析时 400 `LRM_UPGRADE_VERSION_INVALID` |
 | `channel` | 否 | 默认 `stable` |
-| `constraint` | 否 | 悲观约束；非法时 400 `LRM_UPGRADE_CONSTRAINT_INVALID` |
+| `constraint` | 否 | 悲观版本约束，例如 `1`、`1.2`、`1.2.3`。候选版本须与之同一主版本；只给主版本时该主版本内均可，给到次版本时次版本不低于约束，给全三段时次版本相同且修订号不低于约束。非法时 400 `LRM_UPGRADE_CONSTRAINT_INVALID` |
 
 认证：
 
@@ -44,8 +44,8 @@ GET /api/v1/releases/actions/upgrade?product=<产品ID或引用>&platform=<平�
 
 ## 进阶
 
-- **渠道**：用 `channel` 限制候选发行，避免 stable 客户端吃到未面向该渠道的包。
-- **约束**：用 `constraint` 限制可跳到的版本上界/兼容窗（非法约束会被拒绝，而不是静默忽略）。
+- **渠道**：用 `channel` 限制候选发行。`stable` 只看 stable；`rc`、`beta`、`alpha` 依次包含更稳定的渠道；`dev` 只看 dev。
+- **约束**：用 `constraint` 限制可升级到的版本范围，始终限定在同一主版本内（非法约束会被拒绝，而不是静默忽略）。规则见 [功能详解 · 发行与升级检查](/guide/features#_12-发行与升级检查)。
 - **权限**：即使找到更高版本，缺少 `release.download` 时根升级接口会返回 204，而不是 403——客户端应把它当成“当前不可升级”，并在管理面核对权限与分发策略。
 - **OPEN 产品**：才适合匿名升级探测；`LICENSED` / `CLOSED` 需持证或管理凭证。
 
